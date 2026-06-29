@@ -1,8 +1,11 @@
 import { atom } from "nanostores";
 
 export type PlantType = "cactus" | "mushroom" | "sunflower";
-export const $selectedPlant  = atom<PlantType>("cactus");
-export const $devStartWave   = atom(1);
+export type BugType   = "formiga" | "besouro" | "mosquito" | "lagarta";
+
+export const $selectedPlant = atom<PlantType>("cactus");
+export const $devStartWave  = atom(1);
+export const $devBugFilter  = atom<BugType | null>(null);
 
 export interface PvbGameState {
   towerHp: number;
@@ -11,9 +14,10 @@ export interface PvbGameState {
   gameWon: boolean;
   wave: number;
   energy: number;
+  score: number;
 }
 
-const INITIAL: PvbGameState = { towerHp: 5, maxTowerHp: 5, gameOver: false, gameWon: false, wave: 1, energy: 100 };
+const INITIAL: PvbGameState = { towerHp: 5, maxTowerHp: 5, gameOver: false, gameWon: false, wave: 1, energy: 100, score: 0 };
 
 export const $pvbGame = atom<PvbGameState>({ ...INITIAL });
 
@@ -43,6 +47,11 @@ export function pvbSpendEnergy(amount: number): boolean {
 export function pvbAddEnergy(amount: number) {
   const s = $pvbGame.get();
   $pvbGame.set({ ...s, energy: s.energy + amount });
+}
+
+export function pvbAddScore(points: number) {
+  const s = $pvbGame.get();
+  $pvbGame.set({ ...s, score: s.score + points });
 }
 
 export function pvbResetGame() {

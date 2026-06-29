@@ -1,9 +1,9 @@
 import Phaser from "phaser";
 import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
-import { Bug, BUG_CONFIGS, type BugConfig, type BugType } from "./Bug";
+import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbDamageTower, pvbNextWave, pvbResetGame, pvbSpendEnergy, pvbWinGame } from "../lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbDamageTower, pvbNextWave, pvbResetGame, pvbSpendEnergy, pvbWinGame, type BugType } from "../lib/plantsVsBugsStore";
 
 // Visual palette
 const C_PATH           = 0x8b7355;
@@ -130,6 +130,25 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     }
   }
 
+  private showFloatingScore(x: number, y: number, points: number) {
+    const text = this.add
+      .text(x, y - 10, `+${points}`, {
+        fontSize: "13px", color: "#ffee00",
+        fontFamily: "monospace", stroke: "#000000", strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(20);
+
+    this.tweens.add({
+      targets: text,
+      y: y - 40,
+      alpha: 0,
+      duration: 1500,
+      ease: "Power1",
+      onComplete: () => text.destroy(),
+    });
+  }
+
   private showWaveAnnouncement(wave: number) {
     const cx = this.scale.width  / 2;
     const cy = this.scale.height / 2;
@@ -158,6 +177,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       () => pvbDamageTower(),
       (x, y, wpIdx) => {
         pvbAddEnergy(config.energyDrop);
+        pvbAddScore(config.points);
+        this.showFloatingScore(x, y, config.points);
         if (config.spawnOnDeath) {
           const count = config.spawnOnDeath.length;
           config.spawnOnDeath.forEach((type, i) => {
@@ -179,7 +200,10 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
     this.showWaveAnnouncement(wave);
 
-    const types = WAVE_BUG_TYPES[Math.min(wave - 1, WAVE_BUG_TYPES.length - 1)];
+    const filter = $devBugFilter.get();
+    const types: BugType[] = filter
+      ? [filter]
+      : WAVE_BUG_TYPES[Math.min(wave - 1, WAVE_BUG_TYPES.length - 1)];
     const total = bugsForWave(wave);
     let spawnCount = 0;
 

@@ -1,7 +1,8 @@
 import Phaser from "phaser";
 import type { MapWaypoint } from "./maps/floor1";
+import type { BugType } from "../lib/plantsVsBugsStore";
 
-export type BugType = "formiga" | "besouro" | "mosquito" | "lagarta";
+export type { BugType };
 
 export interface BugConfig {
   type: BugType;
@@ -10,14 +11,15 @@ export interface BugConfig {
   size: number;
   color: number;
   energyDrop: number;
+  points: number;
   spawnOnDeath?: BugType[];
 }
 
 export const BUG_CONFIGS: Record<BugType, BugConfig> = {
-  formiga:  { type: "formiga",  hp: 3, speed: 80,  size: 22, color: 0xff3333, energyDrop: 10 },
-  besouro:  { type: "besouro",  hp: 8, speed: 40,  size: 30, color: 0x3355cc, energyDrop: 25 },
-  mosquito: { type: "mosquito", hp: 2, speed: 160, size: 14, color: 0xaa33cc, energyDrop: 8  },
-  lagarta:  { type: "lagarta",  hp: 5, speed: 55,  size: 24, color: 0x33aa33, energyDrop: 15,
+  formiga:  { type: "formiga",  hp: 3, speed: 80,  size: 22, color: 0xff3333, energyDrop: 10, points: 10 },
+  besouro:  { type: "besouro",  hp: 8, speed: 40,  size: 30, color: 0x3355cc, energyDrop: 25, points: 30 },
+  mosquito: { type: "mosquito", hp: 2, speed: 160, size: 14, color: 0xaa33cc, energyDrop: 8,  points: 20 },
+  lagarta:  { type: "lagarta",  hp: 5, speed: 55,  size: 24, color: 0x33aa33, energyDrop: 15, points: 25,
               spawnOnDeath: ["formiga", "formiga"] },
 };
 

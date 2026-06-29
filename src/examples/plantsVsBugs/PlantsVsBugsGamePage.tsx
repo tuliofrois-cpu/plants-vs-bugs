@@ -2,17 +2,38 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import Phaser from "phaser";
 import { useStore } from "@nanostores/react";
 import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
-import { $devStartWave, $pvbGame, $selectedPlant, pvbResetGame, type PlantType } from "./lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
+import { BUG_CONFIGS } from "./game/Bug";
 import { PLANT_CONFIGS } from "./game/Plant";
 
 const PLANT_TYPES: PlantType[] = ["cactus", "mushroom", "sunflower"];
+const BUG_TYPES:   BugType[]   = ["formiga", "besouro", "mosquito", "lagarta"];
+const HS_KEY = "pvb_highscore";
+
+const bugCssColor = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
 
 export const PlantsVsBugsGamePage: React.FC = () => {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [gameKey, setGameKey] = useState(0);
-  const [devOpen, setDevOpen] = useState(false);
-  const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy } = useStore($pvbGame);
+  const [gameKey, setGameKey]         = useState(0);
+  const [devOpen, setDevOpen]         = useState(false);
+  const devBugFilter = useStore($devBugFilter);
+  const [highscore, setHighscore] = useState(() => Number(localStorage.getItem(HS_KEY) ?? 0));
+  const [newRecord, setNewRecord] = useState(false);
+
+  const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score } = useStore($pvbGame);
   const selectedPlant = useStore($selectedPlant);
+
+  // Save highscore when game ends
+  useEffect(() => {
+    if (!gameOver && !gameWon) return;
+    if (score > highscore) {
+      localStorage.setItem(HS_KEY, String(score));
+      setHighscore(score);
+      setNewRecord(true);
+    } else {
+      setNewRecord(false);
+    }
+  }, [gameOver, gameWon]);
 
   const handleRestart = useCallback(() => {
     pvbResetGame();
@@ -31,7 +52,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
     if (!parent) return;
 
     const readSize = () => ({
-      width: Math.max(320, parent.clientWidth),
+      width:  Math.max(320, parent.clientWidth),
       height: Math.max(240, parent.clientHeight),
     });
 
@@ -79,6 +100,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
         <div>Torre HP: {towerHp} / {maxTowerHp}</div>
         <div>Wave: {wave}</div>
         <div>⚡ Energia: {energy}</div>
+        <div>⭐ Pontos: {score.toLocaleString()}</div>
       </div>
 
       {/* DEV panel */}
@@ -90,23 +112,76 @@ export const PlantsVsBugsGamePage: React.FC = () => {
           DEV
         </button>
         {devOpen && (
-          <div className="bg-black/90 border border-yellow-500/60 rounded p-2 flex flex-col gap-1">
-            <p className="text-yellow-400 font-mono text-xs mb-1">Pular para wave:</p>
-            <div className="flex gap-1">
-              {[1, 2, 3, 4, 5].map((w) => (
+          <div className="bg-black/90 border border-yellow-500/60 rounded p-2 flex flex-col gap-2">
+            <div>
+              <p className="text-yellow-400 font-mono text-xs mb-1">Pular para wave:</p>
+              <div className="flex gap-1">
+                {[1, 2, 3, 4, 5].map((w) => (
+                  <button
+                    key={w}
+                    onClick={() => jumpToWave(w)}
+                    className={[
+                      "w-8 h-8 font-mono text-sm rounded border transition-colors",
+                      wave === w && !gameOver && !gameWon
+                        ? "border-yellow-400 bg-yellow-400/20 text-yellow-300"
+                        : "border-gray-600 bg-gray-800 text-white hover:border-yellow-500",
+                    ].join(" ")}
+                  >
+                    {w}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="border-t border-yellow-500/30 pt-2">
+              <p className="text-yellow-400 font-mono text-xs mb-1">Bug de teste:</p>
+              <div className="flex gap-1 flex-wrap">
                 <button
-                  key={w}
-                  onClick={() => jumpToWave(w)}
+                  onClick={() => $devBugFilter.set(null)}
                   className={[
-                    "w-8 h-8 font-mono text-sm rounded border transition-colors",
-                    wave === w && !gameOver && !gameWon
+                    "px-2 py-1 font-mono text-xs rounded border transition-colors",
+                    devBugFilter === null
                       ? "border-yellow-400 bg-yellow-400/20 text-yellow-300"
-                      : "border-gray-600 bg-gray-800 text-white hover:border-yellow-500",
+                      : "border-gray-600 bg-gray-800 text-gray-300 hover:border-yellow-500",
                   ].join(" ")}
                 >
-                  {w}
+                  Todos
                 </button>
-              ))}
+                {BUG_TYPES.map((type) => {
+                  const cfg = BUG_CONFIGS[type];
+                  const active = devBugFilter === type;
+                  const color = bugCssColor(cfg.color);
+                  return (
+                    <button
+                      key={type}
+                      onClick={() => $devBugFilter.set(type)}
+                      className={[
+                        "flex items-center gap-1 px-2 py-1 font-mono text-xs rounded border transition-colors",
+                        active
+                          ? "bg-white/10 text-white"
+                          : "border-gray-600 bg-gray-800 text-gray-300 hover:border-gray-400",
+                      ].join(" ")}
+                      style={{ borderColor: active ? color : undefined }}
+                    >
+                      <span
+                        className="inline-block w-2.5 h-2.5 rounded-sm flex-shrink-0"
+                        style={{ background: color }}
+                      />
+                      {cfg.type}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="border-t border-yellow-500/30 pt-1">
+              <p className="text-yellow-400 font-mono text-xs">
+                🏆 Recorde: {highscore.toLocaleString()}
+              </p>
+              <button
+                onClick={() => { localStorage.removeItem(HS_KEY); setHighscore(0); }}
+                className="mt-1 text-xs font-mono text-gray-400 hover:text-red-400 transition-colors"
+              >
+                Zerar recorde
+              </button>
             </div>
           </div>
         )}
@@ -118,6 +193,17 @@ export const PlantsVsBugsGamePage: React.FC = () => {
           <div className="text-center">
             <p className="text-red-400 font-mono font-bold text-5xl">GAME OVER</p>
             <p className="text-white font-mono text-lg mt-4">A torre foi destruída!</p>
+            <p className="text-yellow-300 font-mono text-2xl mt-3">
+              ⭐ {score.toLocaleString()} pts
+            </p>
+            {newRecord && (
+              <p className="text-yellow-400 font-mono text-sm mt-1">🏆 Novo recorde!</p>
+            )}
+            {!newRecord && highscore > 0 && (
+              <p className="text-gray-400 font-mono text-sm mt-1">
+                Recorde: {highscore.toLocaleString()} pts
+              </p>
+            )}
             <button
               onClick={handleRestart}
               className="mt-6 px-6 py-2 bg-white/20 hover:bg-white/30 text-white font-mono rounded border border-white/40 transition-colors"
@@ -132,7 +218,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
       {!gameOver && !gameWon && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 flex gap-2">
           {PLANT_TYPES.map((type) => {
-            const cfg = PLANT_CONFIGS[type];
+            const cfg        = PLANT_CONFIGS[type];
             const isSelected = selectedPlant === type;
             const canAfford  = energy >= cfg.cost;
             return (
@@ -160,6 +246,17 @@ export const PlantsVsBugsGamePage: React.FC = () => {
           <div className="text-center">
             <p className="text-green-400 font-mono font-bold text-5xl">VOCÊ VENCEU!</p>
             <p className="text-white font-mono text-lg mt-4">Você sobreviveu às {wave} waves!</p>
+            <p className="text-yellow-300 font-mono text-2xl mt-3">
+              ⭐ {score.toLocaleString()} pts
+            </p>
+            {newRecord && (
+              <p className="text-yellow-400 font-mono text-sm mt-1">🏆 Novo recorde!</p>
+            )}
+            {!newRecord && highscore > 0 && (
+              <p className="text-gray-400 font-mono text-sm mt-1">
+                Recorde: {highscore.toLocaleString()} pts
+              </p>
+            )}
             <button
               onClick={handleRestart}
               className="mt-6 px-6 py-2 bg-white/20 hover:bg-white/30 text-white font-mono rounded border border-white/40 transition-colors"
