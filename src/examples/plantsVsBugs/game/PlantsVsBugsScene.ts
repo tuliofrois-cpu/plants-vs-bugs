@@ -1,0 +1,248 @@
+import Phaser from "phaser";
+import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
+import { Bug } from "./Bug";
+import { Plant, PLANT_CONFIGS } from "./Plant";
+import { Projectile } from "./Projectile";
+import { $pvbGame, $selectedPlant, pvbAddEnergy, pvbDamageTower, pvbNextWave, pvbResetGame, pvbSpendEnergy, pvbWinGame } from "../lib/plantsVsBugsStore";
+
+// Visual palette
+const C_PATH           = 0x8b7355;
+const C_SLOT_EMPTY     = 0x1a5c1a;
+const C_SLOT_HOVER     = 0x2a7a2a;
+const C_SLOT_NO_ENERGY = 0x5c1a1a;
+const C_SLOT_BORDER    = 0x44cc44;
+const C_TOWER       = 0xd4a017;
+const C_ENTRY       = 0x3a7ebf;
+const FONT = { fontSize: "11px", color: "#ffffff", fontFamily: "monospace" };
+
+const SPAWN_INTERVAL = 2000;
+const BETWEEN_WAVES  = 3000;
+const MAX_WAVES      = 5;
+
+// Wave 1 → 5 bugs, wave 2 → 7, wave 3 → 9, ...
+function bugsForWave(wave: number) { return 3 + wave * 2; }
+
+interface SlotObject {
+  fill: Phaser.GameObjects.Rectangle;
+  worldX: number;
+  worldY: number;
+  occupied: boolean;
+}
+
+export class PlantsVsBugsScene extends Phaser.Scene {
+  private bugs: Bug[] = [];
+  private plants: Plant[] = [];
+  private projectiles: Projectile[] = [];
+  private slotObjects: SlotObject[] = [];
+  private spawnTimer?: Phaser.Time.TimerEvent;
+  private storeUnsub?: () => void;
+  private allBugsSpawned = false;
+  private waitingNextWave = false;
+
+  constructor() {
+    super("PlantsVsBugsScene");
+  }
+
+  create() {
+    pvbResetGame();
+
+    const map = FLOOR_1_MAP;
+    this.cameras.main.setBounds(0, 0, map.worldW, map.worldH);
+
+    const zoom = Math.min(
+      this.scale.width  / map.worldW,
+      this.scale.height / map.worldH,
+    ) * 0.95;
+    this.cameras.main.setZoom(zoom);
+    this.cameras.main.centerOn(map.worldW / 2, map.worldH / 2);
+
+    this.drawPath(map);
+    this.drawSlots(map);
+    this.drawEntrance(map);
+    this.drawTower(map);
+
+    this.startWave(1);
+
+    this.storeUnsub = $pvbGame.subscribe((state) => {
+      if (state.gameOver) {
+        this.spawnTimer?.remove();
+        this.bugs.forEach((b) => b.destroy());
+        this.bugs = [];
+      }
+    });
+
+    this.events.once("shutdown", () => {
+      this.storeUnsub?.();
+    });
+  }
+
+  update(_time: number, delta: number) {
+    const state = $pvbGame.get();
+    if (state.gameOver || state.gameWon) return;
+
+    // Bugs
+    for (let i = this.bugs.length - 1; i >= 0; i--) {
+      const bug = this.bugs[i];
+      if (!bug.active) {
+        this.bugs.splice(i, 1);
+      } else {
+        bug.update(delta);
+      }
+    }
+
+    // Plants scan for targets
+    for (const plant of this.plants) {
+      if (plant.active) plant.update(delta, this.bugs);
+    }
+
+    // Projectiles move toward their target
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const proj = this.projectiles[i];
+      if (!proj.active) {
+        this.projectiles.splice(i, 1);
+      } else {
+        proj.update(delta);
+      }
+    }
+
+    // Wave complete: all bugs gone and tower still alive
+    if (this.allBugsSpawned && this.bugs.length === 0 && !this.waitingNextWave) {
+      this.waitingNextWave = true;
+      const currentWave = $pvbGame.get().wave;
+      if (currentWave >= MAX_WAVES) {
+        pvbWinGame();
+      } else {
+        pvbNextWave();
+        const nextWave = $pvbGame.get().wave;
+        this.time.delayedCall(BETWEEN_WAVES, () => this.startWave(nextWave));
+      }
+    }
+  }
+
+  private showWaveAnnouncement(wave: number) {
+    const cx = this.scale.width  / 2;
+    const cy = this.scale.height / 2;
+    const text = this.add
+      .text(cx, cy, `Wave ${wave}!`, {
+        fontSize: "42px", color: "#ffffff",
+        fontFamily: "monospace", stroke: "#000000", strokeThickness: 5,
+      })
+      .setOrigin(0.5)
+      .setDepth(50)
+      .setScrollFactor(0);
+
+    this.time.delayedCall(1500, () => { if (text.active) text.destroy(); });
+  }
+
+  private startWave(wave: number) {
+    this.allBugsSpawned  = false;
+    this.waitingNextWave  = false;
+
+    this.showWaveAnnouncement(wave);
+
+    const total = bugsForWave(wave);
+    this.spawnTimer = this.time.addEvent({
+      delay: SPAWN_INTERVAL,
+      repeat: total - 1,
+      callback: () => {
+        if ($pvbGame.get().gameOver) return;
+        this.bugs.push(
+          new Bug(
+            this,
+            FLOOR_1_MAP.waypoints,
+            () => pvbDamageTower(),
+            () => pvbAddEnergy(15),
+          ),
+        );
+        if (this.spawnTimer && this.spawnTimer.repeatCount === 0) {
+          this.allBugsSpawned = true;
+        }
+      },
+    });
+  }
+
+  // ── Slot click ─────────────────────────────────────────────────────────
+
+  private onSlotClick(slot: SlotObject) {
+    if (slot.occupied || $pvbGame.get().gameOver) return;
+    const config = PLANT_CONFIGS[$selectedPlant.get()];
+    if (!pvbSpendEnergy(config.cost)) return;
+
+    slot.occupied = true;
+    slot.fill.setFillStyle(C_SLOT_EMPTY);
+
+    this.plants.push(new Plant(this, slot.worldX, slot.worldY, config, this.projectiles));
+  }
+
+  // ── Map drawing ────────────────────────────────────────────────────────
+
+  private drawPath(map: MapLayout) {
+    const g  = this.add.graphics();
+    const hw = map.pathHalfWidth;
+    g.fillStyle(C_PATH, 1);
+
+    const pts = map.waypoints;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+
+      if (a.y === b.y) {
+        const x1 = Math.min(a.x, b.x) - hw;
+        const w  = Math.abs(b.x - a.x) + hw * 2;
+        g.fillRect(x1, a.y - hw, w, hw * 2);
+      } else {
+        const y1 = Math.min(a.y, b.y) - hw;
+        const h  = Math.abs(b.y - a.y) + hw * 2;
+        g.fillRect(a.x - hw, y1, hw * 2, h);
+      }
+    }
+  }
+
+  private drawSlots(map: MapLayout) {
+    const s = map.slotSize;
+    this.slotObjects = [];
+
+    for (const slotPos of map.plantSlots) {
+      // Bright green border (not interactive)
+      this.add.rectangle(slotPos.x, slotPos.y, s + 6, s + 6, C_SLOT_BORDER);
+
+      // Dark green fill — this one listens for clicks
+      const fill = this.add
+        .rectangle(slotPos.x, slotPos.y, s, s, C_SLOT_EMPTY)
+        .setInteractive({ useHandCursor: true });
+
+      const slot: SlotObject = {
+        fill,
+        worldX: slotPos.x,
+        worldY: slotPos.y,
+        occupied: false,
+      };
+
+      fill.on("pointerdown", () => this.onSlotClick(slot));
+      fill.on("pointerover", () => {
+        if (slot.occupied) return;
+        const cost = PLANT_CONFIGS[$selectedPlant.get()].cost;
+        const canAfford = $pvbGame.get().energy >= cost;
+        fill.setFillStyle(canAfford ? C_SLOT_HOVER : C_SLOT_NO_ENERGY);
+      });
+      fill.on("pointerout", () => {
+        if (!slot.occupied) fill.setFillStyle(C_SLOT_EMPTY);
+      });
+
+      this.slotObjects.push(slot);
+    }
+  }
+
+  private drawEntrance(map: MapLayout) {
+    const { x, y } = map.entrance;
+    this.add.rectangle(x, y, 40, 50, C_ENTRY);
+    this.add.text(x, y - 36, "SPAWN", FONT).setOrigin(0.5);
+  }
+
+  private drawTower(map: MapLayout) {
+    const { x, y } = map.tower;
+    this.add.rectangle(x, y, 60, 60, C_TOWER);
+    this.add.text(x, y, "TORRE", { ...FONT, fontSize: "13px", fontStyle: "bold" })
+      .setOrigin(0.5);
+  }
+}

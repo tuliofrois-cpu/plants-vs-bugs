@@ -1,0 +1,110 @@
+import Phaser from "phaser";
+import type { Bug } from "./Bug";
+import { Projectile } from "./Projectile";
+import { pvbAddEnergy, type PlantType } from "../lib/plantsVsBugsStore";
+
+const PLANT_SIZE = 44;
+
+export interface PlantConfig {
+  type: PlantType;
+  label: string;
+  emoji: string;
+  color: number;
+  range: number;
+  damage: number;
+  fireRate: number; // shots per second (0 = no attack)
+  cost: number;
+}
+
+export const PLANT_CONFIGS: Record<PlantType, PlantConfig> = {
+  cactus: {
+    type: "cactus", label: "Cacto", emoji: "🌵",
+    color: 0x1a6b1a, range: 130, damage: 1, fireRate: 1, cost: 50,
+  },
+  mushroom: {
+    type: "mushroom", label: "Cogumelo", emoji: "🍄",
+    color: 0x6b3a1a, range: 100, damage: 1, fireRate: 0.8, cost: 75,
+  },
+  sunflower: {
+    type: "sunflower", label: "Girassol", emoji: "🌻",
+    color: 0xd4a017, range: 0, damage: 0, fireRate: 0, cost: 40,
+  },
+};
+
+const SUNFLOWER_INTERVAL = 5000;
+const SUNFLOWER_ENERGY   = 20;
+
+export class Plant extends Phaser.GameObjects.Rectangle {
+  private readonly config: PlantConfig;
+  private readonly projectiles: Projectile[];
+  private cooldown    = 0;
+  private energyTimer = 0;
+
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    config: PlantConfig,
+    projectiles: Projectile[],
+  ) {
+    super(scene, x, y, PLANT_SIZE, PLANT_SIZE, config.color);
+    scene.add.existing(this);
+    this.setDepth(5);
+    this.config     = config;
+    this.projectiles = projectiles;
+  }
+
+  update(delta: number, bugs: Bug[]) {
+    if (this.config.type === "sunflower") {
+      this.energyTimer += delta;
+      if (this.energyTimer >= SUNFLOWER_INTERVAL) {
+        this.energyTimer -= SUNFLOWER_INTERVAL;
+        pvbAddEnergy(SUNFLOWER_ENERGY);
+        this.flash(0xffffff);
+      }
+      return;
+    }
+
+    this.cooldown -= delta;
+    if (this.cooldown > 0) return;
+
+    if (this.config.type === "mushroom") {
+      const targets = bugs.filter(b => b.active && this.dist(b) < this.config.range);
+      if (targets.length === 0) return;
+      this.cooldown = 1000 / this.config.fireRate;
+      targets.forEach(b => b.takeDamage(this.config.damage));
+      this.flash(0xffff00);
+      return;
+    }
+
+    // cactus — single target projectile
+    const target = this.findNearest(bugs);
+    if (!target) return;
+    this.cooldown = 1000 / this.config.fireRate;
+    this.projectiles.push(new Projectile(this.scene, this.x, this.y, target, this.config.damage));
+  }
+
+  private dist(bug: Bug): number {
+    const dx = bug.x - this.x;
+    const dy = bug.y - this.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  private findNearest(bugs: Bug[]): Bug | null {
+    let nearest: Bug | null = null;
+    let minDist = this.config.range;
+    for (const bug of bugs) {
+      if (!bug.active) continue;
+      const d = this.dist(bug);
+      if (d < minDist) { minDist = d; nearest = bug; }
+    }
+    return nearest;
+  }
+
+  private flash(color: number) {
+    this.setFillStyle(color);
+    this.scene.time.delayedCall(150, () => {
+      if (this.active) this.setFillStyle(this.config.color);
+    });
+  }
+}
