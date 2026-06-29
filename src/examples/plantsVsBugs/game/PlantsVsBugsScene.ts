@@ -4,6 +4,7 @@ import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS } from "./Plant";
 import { Projectile } from "./Projectile";
 import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbDamageTower, pvbNextWave, pvbResetGame, pvbSpendEnergy, pvbWinGame, type BugType } from "../lib/plantsVsBugsStore";
+import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
 const C_PATH           = 0x8b7355;
@@ -76,6 +77,7 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
     this.storeUnsub = $pvbGame.subscribe((state) => {
       if (state.gameOver) {
+        playGameOver();
         this.spawnTimer?.remove();
         this.bugs.forEach((b) => b.destroy());
         this.bugs = [];
@@ -121,6 +123,7 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       this.waitingNextWave = true;
       const currentWave = $pvbGame.get().wave;
       if (currentWave >= MAX_WAVES) {
+        playWin();
         pvbWinGame();
       } else {
         pvbNextWave();
@@ -174,11 +177,12 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       this,
       config,
       FLOOR_1_MAP.waypoints,
-      () => pvbDamageTower(),
+      () => { pvbDamageTower(); playTowerDamage(); },
       (x, y, wpIdx) => {
         pvbAddEnergy(config.energyDrop);
         pvbAddScore(config.points);
         this.showFloatingScore(x, y, config.points);
+        playBugDeath();
         if (config.spawnOnDeath) {
           const count = config.spawnOnDeath.length;
           config.spawnOnDeath.forEach((type, i) => {
@@ -199,6 +203,7 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.waitingNextWave = false;
 
     this.showWaveAnnouncement(wave);
+    playWaveStart(wave);
 
     const filter = $devBugFilter.get();
     const types: BugType[] = filter
@@ -231,7 +236,7 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
     slot.occupied = true;
     slot.fill.setFillStyle(C_SLOT_EMPTY);
-
+    playPlantPlaced();
     this.plants.push(new Plant(this, slot.worldX, slot.worldY, config, this.projectiles));
   }
 
