@@ -5,8 +5,23 @@ import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
 import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
 import { BUG_CONFIGS } from "./game/Bug";
 import { PLANT_CONFIGS } from "./game/Plant";
+import { submitScore } from "../../lib/portal/api";
+import { getJwt } from "../../lib/portal/url";
+
+type SubmitStatus = "idle" | "sending" | "sent" | "error";
 
 const PLANT_TYPES: PlantType[] = ["cactus", "mushroom", "sunflower"];
+
+function SubmitStatusLine({ status }: { status: SubmitStatus }) {
+  if (status === "idle") return null;
+  const map: Record<Exclude<SubmitStatus, "idle">, { text: string; cls: string }> = {
+    sending: { text: "Enviando pontuação...", cls: "text-gray-400" },
+    sent:    { text: "✓ Pontuação enviada!",  cls: "text-green-400" },
+    error:   { text: "✗ Falha ao enviar",     cls: "text-gray-500" },
+  };
+  const { text, cls } = map[status as Exclude<SubmitStatus, "idle">];
+  return <p className={`font-mono text-xs mt-2 ${cls}`}>{text}</p>;
+}
 const BUG_TYPES:   BugType[]   = ["formiga", "besouro", "mosquito", "lagarta"];
 const HS_KEY = "pvb_highscore";
 
@@ -14,8 +29,9 @@ const bugCssColor = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
 
 export const PlantsVsBugsGamePage: React.FC = () => {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [gameKey, setGameKey]         = useState(0);
-  const [devOpen, setDevOpen]         = useState(false);
+  const [gameKey, setGameKey]           = useState(0);
+  const [devOpen, setDevOpen]           = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<SubmitStatus>("idle");
   const devBugFilter = useStore($devBugFilter);
   const [highscore, setHighscore] = useState(() => Number(localStorage.getItem(HS_KEY) ?? 0));
   const [newRecord, setNewRecord] = useState(false);
@@ -23,9 +39,10 @@ export const PlantsVsBugsGamePage: React.FC = () => {
   const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score } = useStore($pvbGame);
   const selectedPlant = useStore($selectedPlant);
 
-  // Save highscore when game ends
+  // Save highscore and submit to API when game ends
   useEffect(() => {
     if (!gameOver && !gameWon) return;
+
     if (score > highscore) {
       localStorage.setItem(HS_KEY, String(score));
       setHighscore(score);
@@ -33,10 +50,19 @@ export const PlantsVsBugsGamePage: React.FC = () => {
     } else {
       setNewRecord(false);
     }
+
+    const jwt = getJwt();
+    if (!jwt) return;
+
+    setSubmitStatus("sending");
+    submitScore({ token: jwt, score })
+      .then(() => setSubmitStatus("sent"))
+      .catch(() => setSubmitStatus("error"));
   }, [gameOver, gameWon]);
 
   const handleRestart = useCallback(() => {
     pvbResetGame();
+    setSubmitStatus("idle");
     setGameKey((k) => k + 1);
   }, []);
 
@@ -204,6 +230,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
                 Recorde: {highscore.toLocaleString()} pts
               </p>
             )}
+            <SubmitStatusLine status={submitStatus} />
             <button
               onClick={handleRestart}
               className="mt-6 px-6 py-2 bg-white/20 hover:bg-white/30 text-white font-mono rounded border border-white/40 transition-colors"
@@ -257,6 +284,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
                 Recorde: {highscore.toLocaleString()} pts
               </p>
             )}
+            <SubmitStatusLine status={submitStatus} />
             <button
               onClick={handleRestart}
               className="mt-6 px-6 py-2 bg-white/20 hover:bg-white/30 text-white font-mono rounded border border-white/40 transition-colors"
