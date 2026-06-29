@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import Phaser from "phaser";
 import { useStore } from "@nanostores/react";
 import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
-import { $pvbGame, $selectedPlant, pvbResetGame, type PlantType } from "./lib/plantsVsBugsStore";
+import { $devStartWave, $pvbGame, $selectedPlant, pvbResetGame, type PlantType } from "./lib/plantsVsBugsStore";
 import { PLANT_CONFIGS } from "./game/Plant";
 
 const PLANT_TYPES: PlantType[] = ["cactus", "mushroom", "sunflower"];
@@ -10,13 +10,21 @@ const PLANT_TYPES: PlantType[] = ["cactus", "mushroom", "sunflower"];
 export const PlantsVsBugsGamePage: React.FC = () => {
   const hostRef = useRef<HTMLDivElement>(null);
   const [gameKey, setGameKey] = useState(0);
+  const [devOpen, setDevOpen] = useState(false);
   const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy } = useStore($pvbGame);
   const selectedPlant = useStore($selectedPlant);
 
-  const handleRestart = () => {
+  const handleRestart = useCallback(() => {
     pvbResetGame();
     setGameKey((k) => k + 1);
-  };
+  }, []);
+
+  const jumpToWave = useCallback((w: number) => {
+    $devStartWave.set(w);
+    pvbResetGame();
+    setGameKey((k) => k + 1);
+    setDevOpen(false);
+  }, []);
 
   useEffect(() => {
     const parent = hostRef.current;
@@ -71,6 +79,37 @@ export const PlantsVsBugsGamePage: React.FC = () => {
         <div>Torre HP: {towerHp} / {maxTowerHp}</div>
         <div>Wave: {wave}</div>
         <div>⚡ Energia: {energy}</div>
+      </div>
+
+      {/* DEV panel */}
+      <div className="fixed top-3 right-3 z-30 flex flex-col items-end gap-1">
+        <button
+          onClick={() => setDevOpen((o) => !o)}
+          className="px-2 py-0.5 bg-yellow-500/80 hover:bg-yellow-400 text-black font-mono text-xs rounded font-bold"
+        >
+          DEV
+        </button>
+        {devOpen && (
+          <div className="bg-black/90 border border-yellow-500/60 rounded p-2 flex flex-col gap-1">
+            <p className="text-yellow-400 font-mono text-xs mb-1">Pular para wave:</p>
+            <div className="flex gap-1">
+              {[1, 2, 3, 4, 5].map((w) => (
+                <button
+                  key={w}
+                  onClick={() => jumpToWave(w)}
+                  className={[
+                    "w-8 h-8 font-mono text-sm rounded border transition-colors",
+                    wave === w && !gameOver && !gameWon
+                      ? "border-yellow-400 bg-yellow-400/20 text-yellow-300"
+                      : "border-gray-600 bg-gray-800 text-white hover:border-yellow-500",
+                  ].join(" ")}
+                >
+                  {w}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Game Over screen */}

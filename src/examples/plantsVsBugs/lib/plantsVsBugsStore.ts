@@ -1,7 +1,8 @@
 import { atom } from "nanostores";
 
 export type PlantType = "cactus" | "mushroom" | "sunflower";
-export const $selectedPlant = atom<PlantType>("cactus");
+export const $selectedPlant  = atom<PlantType>("cactus");
+export const $devStartWave   = atom(1);
 
 export interface PvbGameState {
   towerHp: number;

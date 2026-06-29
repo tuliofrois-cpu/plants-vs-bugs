@@ -1,9 +1,9 @@
 import Phaser from "phaser";
 import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
-import { Bug } from "./Bug";
+import { Bug, BUG_CONFIGS, type BugConfig, type BugType } from "./Bug";
 import { Plant, PLANT_CONFIGS } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $pvbGame, $selectedPlant, pvbAddEnergy, pvbDamageTower, pvbNextWave, pvbResetGame, pvbSpendEnergy, pvbWinGame } from "../lib/plantsVsBugsStore";
+import { $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbDamageTower, pvbNextWave, pvbResetGame, pvbSpendEnergy, pvbWinGame } from "../lib/plantsVsBugsStore";
 
 // Visual palette
 const C_PATH           = 0x8b7355;
@@ -18,6 +18,15 @@ const FONT = { fontSize: "11px", color: "#ffffff", fontFamily: "monospace" };
 const SPAWN_INTERVAL = 2000;
 const BETWEEN_WAVES  = 3000;
 const MAX_WAVES      = 5;
+
+// Bug types cycled per wave (cycling through the list for each spawn slot)
+const WAVE_BUG_TYPES: BugType[][] = [
+  ["formiga"],                                          // wave 1
+  ["formiga", "besouro"],                              // wave 2
+  ["mosquito", "formiga", "mosquito"],                 // wave 3
+  ["formiga", "besouro", "mosquito"],                  // wave 4
+  ["formiga", "lagarta", "besouro", "mosquito"],       // wave 5
+];
 
 // Wave 1 → 5 bugs, wave 2 → 7, wave 3 → 9, ...
 function bugsForWave(wave: number) { return 3 + wave * 2; }
@@ -61,7 +70,9 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.drawEntrance(map);
     this.drawTower(map);
 
-    this.startWave(1);
+    const startWave = $devStartWave.get();
+    $pvbGame.set({ ...$pvbGame.get(), wave: startWave });
+    this.startWave(startWave);
 
     this.storeUnsub = $pvbGame.subscribe((state) => {
       if (state.gameOver) {
@@ -134,26 +145,52 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.time.delayedCall(1500, () => { if (text.active) text.destroy(); });
   }
 
+  private spawnBug(
+    config: BugConfig,
+    waypointIndex = 1,
+    startX?: number,
+    startY?: number,
+  ) {
+    const bug = new Bug(
+      this,
+      config,
+      FLOOR_1_MAP.waypoints,
+      () => pvbDamageTower(),
+      (x, y, wpIdx) => {
+        pvbAddEnergy(config.energyDrop);
+        if (config.spawnOnDeath) {
+          const count = config.spawnOnDeath.length;
+          config.spawnOnDeath.forEach((type, i) => {
+            const offset = (i - (count - 1) / 2) * 16;
+            this.spawnBug(BUG_CONFIGS[type], wpIdx, x + offset, y + offset);
+          });
+        }
+      },
+      waypointIndex,
+      startX,
+      startY,
+    );
+    this.bugs.push(bug);
+  }
+
   private startWave(wave: number) {
-    this.allBugsSpawned  = false;
-    this.waitingNextWave  = false;
+    this.allBugsSpawned = false;
+    this.waitingNextWave = false;
 
     this.showWaveAnnouncement(wave);
 
+    const types = WAVE_BUG_TYPES[Math.min(wave - 1, WAVE_BUG_TYPES.length - 1)];
     const total = bugsForWave(wave);
+    let spawnCount = 0;
+
     this.spawnTimer = this.time.addEvent({
       delay: SPAWN_INTERVAL,
       repeat: total - 1,
       callback: () => {
         if ($pvbGame.get().gameOver) return;
-        this.bugs.push(
-          new Bug(
-            this,
-            FLOOR_1_MAP.waypoints,
-            () => pvbDamageTower(),
-            () => pvbAddEnergy(15),
-          ),
-        );
+        const type = types[spawnCount % types.length];
+        this.spawnBug(BUG_CONFIGS[type]);
+        spawnCount++;
         if (this.spawnTimer && this.spawnTimer.repeatCount === 0) {
           this.allBugsSpawned = true;
         }

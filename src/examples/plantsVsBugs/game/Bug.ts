@@ -1,52 +1,79 @@
 import Phaser from "phaser";
 import type { MapWaypoint } from "./maps/floor1";
 
-const BUG_SPEED  = 80;
-const BUG_SIZE   = 22;
-const BUG_COLOR  = 0xff3333;
-const BUG_HP     = 3;
-const BAR_W      = BUG_SIZE;
+export type BugType = "formiga" | "besouro" | "mosquito" | "lagarta";
+
+export interface BugConfig {
+  type: BugType;
+  hp: number;
+  speed: number;
+  size: number;
+  color: number;
+  energyDrop: number;
+  spawnOnDeath?: BugType[];
+}
+
+export const BUG_CONFIGS: Record<BugType, BugConfig> = {
+  formiga:  { type: "formiga",  hp: 3, speed: 80,  size: 22, color: 0xff3333, energyDrop: 10 },
+  besouro:  { type: "besouro",  hp: 8, speed: 40,  size: 30, color: 0x3355cc, energyDrop: 25 },
+  mosquito: { type: "mosquito", hp: 2, speed: 160, size: 14, color: 0xaa33cc, energyDrop: 8  },
+  lagarta:  { type: "lagarta",  hp: 5, speed: 55,  size: 24, color: 0x33aa33, energyDrop: 15,
+              spawnOnDeath: ["formiga", "formiga"] },
+};
+
 const BAR_H      = 4;
 const BAR_OFFSET = 16;
 
 export class Bug extends Phaser.GameObjects.Rectangle {
-  private waypointIndex = 1;
+  private waypointIndex: number;
+  private readonly config: BugConfig;
   private readonly waypoints: MapWaypoint[];
   private readonly onReachedTower: () => void;
-  private readonly onKilled?: () => void;
-  private hp = BUG_HP;
+  private readonly onKilled?: (x: number, y: number, waypointIndex: number) => void;
+  private hp: number;
 
   private readonly hpBarBg: Phaser.GameObjects.Rectangle;
   private readonly hpBar:   Phaser.GameObjects.Rectangle;
 
   constructor(
     scene: Phaser.Scene,
+    config: BugConfig,
     waypoints: MapWaypoint[],
     onReachedTower: () => void,
-    onKilled?: () => void,
+    onKilled?: (x: number, y: number, waypointIndex: number) => void,
+    startWaypointIndex = 1,
+    startX?: number,
+    startY?: number,
   ) {
-    const { x, y } = waypoints[0];
-    super(scene, x, y, BUG_SIZE, BUG_SIZE, BUG_COLOR);
+    const x = startX ?? waypoints[0].x;
+    const y = startY ?? waypoints[0].y;
+    super(scene, x, y, config.size, config.size, config.color);
     scene.add.existing(this);
     this.setDepth(10);
 
-    this.waypoints      = waypoints;
-    this.onReachedTower = onReachedTower;
-    this.onKilled       = onKilled;
+    this.config          = config;
+    this.waypoints       = waypoints;
+    this.waypointIndex   = startWaypointIndex;
+    this.onReachedTower  = onReachedTower;
+    this.onKilled        = onKilled;
+    this.hp              = config.hp;
 
-    this.hpBarBg = scene.add.rectangle(x, y - BAR_OFFSET, BAR_W, BAR_H, 0x333333)
+    const barW = config.size;
+    this.hpBarBg = scene.add
+      .rectangle(x - barW / 2, y - BAR_OFFSET, barW, BAR_H, 0x333333)
       .setDepth(11).setOrigin(0, 0.5);
-    this.hpBar   = scene.add.rectangle(x, y - BAR_OFFSET, BAR_W, BAR_H, 0xff3333)
+    this.hpBar = scene.add
+      .rectangle(x - barW / 2, y - BAR_OFFSET, barW, BAR_H, 0xff3333)
       .setDepth(12).setOrigin(0, 0.5);
   }
 
   takeDamage(amount: number) {
     this.hp -= amount;
     if (this.hp <= 0) {
-      this.onKilled?.();
+      this.onKilled?.(this.x, this.y, this.waypointIndex);
       this.destroy();
     } else {
-      this.hpBar.setSize(BAR_W * (this.hp / BUG_HP), BAR_H);
+      this.hpBar.setSize(this.config.size * (this.hp / this.config.hp), BAR_H);
     }
   }
 
@@ -57,7 +84,7 @@ export class Bug extends Phaser.GameObjects.Rectangle {
     const dx = target.x - this.x;
     const dy = target.y - this.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    const move = BUG_SPEED * (delta / 1000);
+    const move = this.config.speed * (delta / 1000);
 
     if (dist <= move) {
       this.x = target.x;
@@ -74,7 +101,7 @@ export class Bug extends Phaser.GameObjects.Rectangle {
       this.y += (dy / dist) * move;
     }
 
-    const barX = this.x - BAR_W / 2;
+    const barX = this.x - this.config.size / 2;
     const barY = this.y - BAR_OFFSET;
     this.hpBarBg.setPosition(barX, barY);
     this.hpBar.setPosition(barX, barY);
