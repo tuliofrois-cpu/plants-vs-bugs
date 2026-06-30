@@ -122,11 +122,34 @@ export const PlantsVsBugsGamePage: React.FC = () => {
       <div ref={hostRef} className="fixed inset-0 overflow-hidden" />
 
       {/* HUD */}
-      <div className="fixed top-3 left-3 z-10 bg-black/60 text-white font-mono text-sm px-3 py-1 rounded pointer-events-none space-y-0.5">
-        <div>Torre HP: {towerHp} / {maxTowerHp}</div>
-        <div>Wave: {wave}</div>
-        <div>⚡ Energia: {energy}</div>
-        <div>⭐ Pontos: {score.toLocaleString()}</div>
+      <div className="fixed top-3 left-3 z-10 bg-black/70 text-white font-mono text-sm px-3 py-2 rounded pointer-events-none space-y-1.5">
+        {/* Torre HP */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-white/60">Torre</span>
+          <div className="flex gap-0.5">
+            {Array.from({ length: maxTowerHp }).map((_, i) => (
+              <span key={i} className={i < towerHp ? "text-red-400" : "text-gray-600"} style={{ fontSize: 14 }}>♥</span>
+            ))}
+          </div>
+        </div>
+        {/* Wave */}
+        <div className="text-xs text-white/80">Wave <span className="text-white font-bold">{wave}</span> / 5</div>
+        {/* Energia */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-yellow-400 text-xs">⚡</span>
+          <div className="w-20 h-2 bg-gray-700 rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-200"
+              style={{
+                width: `${Math.min(100, (energy / 200) * 100)}%`,
+                background: energy >= 100 ? "#22c55e" : energy >= 50 ? "#eab308" : "#ef4444",
+              }}
+            />
+          </div>
+          <span className="text-xs text-white/80">{energy}</span>
+        </div>
+        {/* Score */}
+        <div className="text-xs text-yellow-300">⭐ {score.toLocaleString()}</div>
       </div>
 
       {/* DEV panel */}

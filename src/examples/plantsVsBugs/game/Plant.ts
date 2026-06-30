@@ -50,8 +50,10 @@ export class Plant extends Phaser.GameObjects.Rectangle {
     super(scene, x, y, PLANT_SIZE, PLANT_SIZE, config.color);
     scene.add.existing(this);
     this.setDepth(5);
-    this.config     = config;
+    this.config      = config;
     this.projectiles = projectiles;
+
+    scene.add.text(x, y, config.emoji, { fontSize: "22px" }).setOrigin(0.5).setDepth(6);
   }
 
   update(delta: number, bugs: Bug[]) {
@@ -60,6 +62,7 @@ export class Plant extends Phaser.GameObjects.Rectangle {
       if (this.energyTimer >= SUNFLOWER_INTERVAL) {
         this.energyTimer -= SUNFLOWER_INTERVAL;
         pvbAddEnergy(SUNFLOWER_ENERGY);
+        this.showFloating(`+${SUNFLOWER_ENERGY} ⚡`);
         this.flash(0xffffff);
       }
       return;
@@ -105,6 +108,25 @@ export class Plant extends Phaser.GameObjects.Rectangle {
     this.setFillStyle(color);
     this.scene.time.delayedCall(150, () => {
       if (this.active) this.setFillStyle(this.config.color);
+    });
+  }
+
+  private showFloating(label: string) {
+    const text = this.scene.add
+      .text(this.x, this.y - 10, label, {
+        fontSize: "13px", color: "#ffee00",
+        fontFamily: "monospace", stroke: "#000000", strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(20);
+
+    this.scene.tweens.add({
+      targets: text,
+      y: this.y - 40,
+      alpha: 0,
+      duration: 1500,
+      ease: "Power1",
+      onComplete: () => text.destroy(),
     });
   }
 }

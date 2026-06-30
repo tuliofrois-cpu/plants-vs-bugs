@@ -12,14 +12,15 @@ export interface BugConfig {
   color: number;
   energyDrop: number;
   points: number;
+  emoji: string;
   spawnOnDeath?: BugType[];
 }
 
 export const BUG_CONFIGS: Record<BugType, BugConfig> = {
-  formiga:  { type: "formiga",  hp: 3, speed: 80,  size: 22, color: 0xff3333, energyDrop: 10, points: 10 },
-  besouro:  { type: "besouro",  hp: 8, speed: 40,  size: 30, color: 0x3355cc, energyDrop: 25, points: 30 },
-  mosquito: { type: "mosquito", hp: 2, speed: 160, size: 14, color: 0xaa33cc, energyDrop: 8,  points: 20 },
-  lagarta:  { type: "lagarta",  hp: 5, speed: 55,  size: 24, color: 0x33aa33, energyDrop: 15, points: 25,
+  formiga:  { type: "formiga",  hp: 3, speed: 80,  size: 22, color: 0xff3333, energyDrop: 10, points: 10, emoji: "🐜" },
+  besouro:  { type: "besouro",  hp: 8, speed: 40,  size: 30, color: 0x3355cc, energyDrop: 25, points: 30, emoji: "🪲" },
+  mosquito: { type: "mosquito", hp: 2, speed: 160, size: 14, color: 0xaa33cc, energyDrop: 8,  points: 20, emoji: "🦟" },
+  lagarta:  { type: "lagarta",  hp: 5, speed: 55,  size: 24, color: 0x33aa33, energyDrop: 15, points: 25, emoji: "🐛",
               spawnOnDeath: ["formiga", "formiga"] },
 };
 
@@ -36,6 +37,7 @@ export class Bug extends Phaser.GameObjects.Rectangle {
 
   private readonly hpBarBg: Phaser.GameObjects.Rectangle;
   private readonly hpBar:   Phaser.GameObjects.Rectangle;
+  private readonly label:   Phaser.GameObjects.Text;
 
   constructor(
     scene: Phaser.Scene,
@@ -67,6 +69,12 @@ export class Bug extends Phaser.GameObjects.Rectangle {
     this.hpBar = scene.add
       .rectangle(x - barW / 2, y - BAR_OFFSET, barW, BAR_H, 0xff3333)
       .setDepth(12).setOrigin(0, 0.5);
+
+    const fontSize = config.size <= 14 ? "10px" : config.size <= 22 ? "13px" : "16px";
+    this.label = scene.add
+      .text(x, y, config.emoji, { fontSize })
+      .setOrigin(0.5)
+      .setDepth(13);
   }
 
   takeDamage(amount: number) {
@@ -107,11 +115,13 @@ export class Bug extends Phaser.GameObjects.Rectangle {
     const barY = this.y - BAR_OFFSET;
     this.hpBarBg.setPosition(barX, barY);
     this.hpBar.setPosition(barX, barY);
+    this.label.setPosition(this.x, this.y);
   }
 
   destroy(fromScene?: boolean) {
     this.hpBarBg.destroy();
     this.hpBar.destroy();
+    this.label.destroy();
     super.destroy(fromScene);
   }
 }

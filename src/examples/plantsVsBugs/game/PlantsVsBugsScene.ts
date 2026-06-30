@@ -67,6 +67,7 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.cameras.main.centerOn(map.worldW / 2, map.worldH / 2);
 
     this.drawPath(map);
+    this.drawPathDashes(map);
     this.drawSlots(map);
     this.drawEntrance(map);
     this.drawTower(map);
@@ -260,6 +261,28 @@ export class PlantsVsBugsScene extends Phaser.Scene {
         const y1 = Math.min(a.y, b.y) - hw;
         const h  = Math.abs(b.y - a.y) + hw * 2;
         g.fillRect(a.x - hw, y1, hw * 2, h);
+      }
+    }
+  }
+
+  private drawPathDashes(map: MapLayout) {
+    const g = this.add.graphics();
+    g.fillStyle(0xa08855, 0.45);
+    const STEP = 22;
+    const DS   = 5;
+    const pts  = map.waypoints;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      const steps = Math.floor(len / STEP);
+      for (let j = 1; j < steps; j++) {
+        const t  = j / steps;
+        const cx = a.x + dx * t;
+        const cy = a.y + dy * t;
+        g.fillRect(cx - DS / 2, cy - DS / 2, DS, DS);
       }
     }
   }
