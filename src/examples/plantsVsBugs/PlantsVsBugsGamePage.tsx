@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import Phaser from "phaser";
 import { useStore } from "@nanostores/react";
 import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbCloseShop, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
 import { BUG_CONFIGS } from "./game/Bug";
-import { PLANT_CONFIGS } from "./game/Plant";
+import { PLANT_CONFIGS, getScaledCost } from "./game/Plant";
 import { submitScore } from "../../lib/portal/api";
 import { getJwt } from "../../lib/portal/url";
 
@@ -36,7 +36,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
   const [highscore, setHighscore] = useState(() => Number(localStorage.getItem(HS_KEY) ?? 0));
   const [newRecord, setNewRecord] = useState(false);
 
-  const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score } = useStore($pvbGame);
+  const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score, shopPhase, shopOffers, plantsInField } = useStore($pvbGame);
   const selectedPlant = useStore($selectedPlant);
 
   // Save highscore and submit to API when game ends
@@ -264,16 +264,64 @@ export const PlantsVsBugsGamePage: React.FC = () => {
         </div>
       )}
 
-      {/* Plant selection bar */}
-      {!gameOver && !gameWon && (
+      {/* Wave shop overlay — pointer-events-none no fundo para não pausar o Phaser */}
+      {shopPhase && !gameOver && !gameWon && (
+        <div className="fixed inset-0 z-20 flex items-end justify-center pb-8 pointer-events-none">
+          <div className="pointer-events-auto bg-[#0f2a0f] border border-green-700/70 rounded-xl px-5 py-4 w-full max-w-sm mx-4 shadow-2xl">
+            <p className="text-green-400 font-mono text-xs text-center mb-3 tracking-widest uppercase">
+              Wave {wave} — Escolha suas plantas
+            </p>
+            <div className="flex gap-2 justify-center mb-4">
+              {shopOffers.map((type, i) => {
+                const cfg        = PLANT_CONFIGS[type];
+                const inField    = plantsInField[type] ?? 0;
+                const cost       = getScaledCost(cfg, inField);
+                const isSelected = selectedPlant === type;
+                const canAfford  = energy >= cost;
+                return (
+                  <button
+                    key={i}
+                    onClick={() => $selectedPlant.set(type)}
+                    className={[
+                      "flex flex-col items-center flex-1 py-3 rounded-lg border-2 font-mono text-sm transition-colors",
+                      isSelected
+                        ? "border-yellow-400 bg-yellow-400/10 text-white"
+                        : "border-gray-600 bg-black/40 text-gray-300 hover:border-gray-400",
+                      !canAfford ? "opacity-40" : "",
+                    ].join(" ")}
+                  >
+                    <span className="text-3xl">{cfg.emoji}</span>
+                    <span className="text-xs mt-1">{cfg.label}</span>
+                    <span className="text-yellow-300 text-xs">{cost} ⚡</span>
+                    {inField > 0 && (
+                      <span className="text-gray-400 text-xs">({inField} em campo)</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => pvbCloseShop()}
+              className="w-full py-2 bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-mono font-bold rounded-lg border border-green-500 transition-colors"
+            >
+              Iniciar Wave {wave} →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Plant selection bar (during active wave) */}
+      {!gameOver && !gameWon && !shopPhase && shopOffers.length > 0 && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 flex gap-2">
-          {PLANT_TYPES.map((type) => {
+          {shopOffers.map((type, i) => {
             const cfg        = PLANT_CONFIGS[type];
+            const inField    = plantsInField[type] ?? 0;
+            const cost       = getScaledCost(cfg, inField);
             const isSelected = selectedPlant === type;
-            const canAfford  = energy >= cfg.cost;
+            const canAfford  = energy >= cost;
             return (
               <button
-                key={type}
+                key={i}
                 onClick={() => $selectedPlant.set(type)}
                 className={[
                   "flex flex-col items-center px-4 py-2 rounded border-2 font-mono text-sm transition-colors",
@@ -283,7 +331,10 @@ export const PlantsVsBugsGamePage: React.FC = () => {
               >
                 <span className="text-2xl">{cfg.emoji}</span>
                 <span>{cfg.label}</span>
-                <span className="text-yellow-300">{cfg.cost} ⚡</span>
+                <span className="text-yellow-300">{cost} ⚡</span>
+                {inField > 0 && (
+                  <span className="text-gray-400 text-xs">({inField} em campo)</span>
+                )}
               </button>
             );
           })}

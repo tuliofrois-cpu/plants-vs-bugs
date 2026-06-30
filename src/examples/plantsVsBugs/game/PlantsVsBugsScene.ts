@@ -1,9 +1,9 @@
 import Phaser from "phaser";
 import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
 import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
-import { Plant, PLANT_CONFIGS } from "./Plant";
+import { Plant, PLANT_CONFIGS, getScaledCost } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbDamageTower, pvbNextWave, pvbResetGame, pvbSpendEnergy, pvbWinGame, type BugType } from "../lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbResetGame, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType } from "../lib/plantsVsBugsStore";
 import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
@@ -39,6 +39,8 @@ interface SlotObject {
   occupied: boolean;
 }
 
+const ALL_PLANTS: PlantType[] = ["cactus", "mushroom", "sunflower"];
+
 export class PlantsVsBugsScene extends Phaser.Scene {
   private bugs: Bug[] = [];
   private plants: Plant[] = [];
@@ -48,6 +50,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   private storeUnsub?: () => void;
   private allBugsSpawned = false;
   private waitingNextWave = false;
+  private pendingWave: number | null = null;
+  private prevShopPhase = false;
 
   constructor() {
     super("PlantsVsBugsScene");
@@ -74,7 +78,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
     const startWave = $devStartWave.get();
     $pvbGame.set({ ...$pvbGame.get(), wave: startWave });
-    this.startWave(startWave);
+    this.pendingWave = startWave;
+    pvbOpenShop(this.randomOffers());
 
     this.storeUnsub = $pvbGame.subscribe((state) => {
       if (state.gameOver) {
@@ -83,6 +88,15 @@ export class PlantsVsBugsScene extends Phaser.Scene {
         this.bugs.forEach((b) => b.destroy());
         this.bugs = [];
       }
+
+      // Shop closed → start the pending wave
+      if (this.prevShopPhase && !state.shopPhase && this.pendingWave !== null) {
+        const wave = this.pendingWave;
+        this.pendingWave    = null;
+        this.waitingNextWave = false;
+        this.startWave(wave);
+      }
+      this.prevShopPhase = state.shopPhase;
     });
 
     this.events.once("shutdown", () => {
@@ -128,8 +142,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
         pvbWinGame();
       } else {
         pvbNextWave();
-        const nextWave = $pvbGame.get().wave;
-        this.time.delayedCall(BETWEEN_WAVES, () => this.startWave(nextWave));
+        this.pendingWave = $pvbGame.get().wave;
+        pvbOpenShop(this.randomOffers());
       }
     }
   }
@@ -230,11 +244,20 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
   // ── Slot click ─────────────────────────────────────────────────────────
 
-  private onSlotClick(slot: SlotObject) {
-    if (slot.occupied || $pvbGame.get().gameOver) return;
-    const config = PLANT_CONFIGS[$selectedPlant.get()];
-    if (!pvbSpendEnergy(config.cost)) return;
+  private randomOffers(): PlantType[] {
+    return [0, 1, 2].map(() => ALL_PLANTS[Math.floor(Math.random() * ALL_PLANTS.length)]);
+  }
 
+  private onSlotClick(slot: SlotObject) {
+    const state = $pvbGame.get();
+    if (slot.occupied || state.gameOver || state.shopPhase) return;
+    const type   = $selectedPlant.get();
+    const config = PLANT_CONFIGS[type];
+    const inField = state.plantsInField[type] ?? 0;
+    const cost   = getScaledCost(config, inField);
+    if (!pvbSpendEnergy(cost)) return;
+
+    pvbPlantPlaced(type);
     slot.occupied = true;
     slot.fill.setFillStyle(C_SLOT_EMPTY);
     playPlantPlaced();

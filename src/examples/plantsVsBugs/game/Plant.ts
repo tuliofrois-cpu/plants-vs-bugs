@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import type { Bug } from "./Bug";
 import { Projectile } from "./Projectile";
-import { pvbAddEnergy, type PlantType } from "../lib/plantsVsBugsStore";
+import { $pvbGame, pvbAddEnergy, type PlantType } from "../lib/plantsVsBugsStore";
 
 const PLANT_SIZE = 44;
 
@@ -34,6 +34,14 @@ export const PLANT_CONFIGS: Record<PlantType, PlantConfig> = {
 const SUNFLOWER_INTERVAL = 5000;
 const SUNFLOWER_ENERGY   = 20;
 
+// Cost multipliers for 0, 1, 2, 3+ copies already in field
+export const COST_MULTIPLIERS = [1, 1.5, 2.2, 3.3];
+
+export function getScaledCost(config: PlantConfig, inField: number): number {
+  const m = COST_MULTIPLIERS[Math.min(inField, COST_MULTIPLIERS.length - 1)];
+  return Math.round(config.cost * m);
+}
+
 export class Plant extends Phaser.GameObjects.Rectangle {
   private readonly config: PlantConfig;
   private readonly projectiles: Projectile[];
@@ -58,6 +66,7 @@ export class Plant extends Phaser.GameObjects.Rectangle {
 
   update(delta: number, bugs: Bug[]) {
     if (this.config.type === "sunflower") {
+      if ($pvbGame.get().shopPhase) return;
       this.energyTimer += delta;
       if (this.energyTimer >= SUNFLOWER_INTERVAL) {
         this.energyTimer -= SUNFLOWER_INTERVAL;

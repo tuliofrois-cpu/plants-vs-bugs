@@ -15,9 +15,18 @@ export interface PvbGameState {
   wave: number;
   energy: number;
   score: number;
+  shopPhase: boolean;
+  shopOffers: PlantType[];
+  plantsInField: Partial<Record<PlantType, number>>;
 }
 
-const INITIAL: PvbGameState = { towerHp: 5, maxTowerHp: 5, gameOver: false, gameWon: false, wave: 1, energy: 100, score: 0 };
+const INITIAL: PvbGameState = {
+  towerHp: 5, maxTowerHp: 5,
+  gameOver: false, gameWon: false,
+  wave: 1, energy: 100, score: 0,
+  shopPhase: false, shopOffers: [],
+  plantsInField: {},
+};
 
 export const $pvbGame = atom<PvbGameState>({ ...INITIAL });
 
@@ -52,6 +61,22 @@ export function pvbAddEnergy(amount: number) {
 export function pvbAddScore(points: number) {
   const s = $pvbGame.get();
   $pvbGame.set({ ...s, score: s.score + points });
+}
+
+export function pvbPlantPlaced(type: PlantType) {
+  const s = $pvbGame.get();
+  const count = (s.plantsInField[type] ?? 0) + 1;
+  $pvbGame.set({ ...s, plantsInField: { ...s.plantsInField, [type]: count } });
+}
+
+export function pvbOpenShop(offers: PlantType[]) {
+  const s = $pvbGame.get();
+  $pvbGame.set({ ...s, shopPhase: true, shopOffers: offers });
+}
+
+export function pvbCloseShop() {
+  const s = $pvbGame.get();
+  $pvbGame.set({ ...s, shopPhase: false });
 }
 
 export function pvbResetGame() {
