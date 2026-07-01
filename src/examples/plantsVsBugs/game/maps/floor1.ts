@@ -59,9 +59,9 @@ export function computeCoveredTileIndices(
   rangeTiles: number,
   pathTiles: MapWaypoint[],
 ): number[] {
-  if (rangeTiles <= 0) return [];
+  if (rangeTiles <= 0 || pathTiles.length === 0) return [];
 
-  // Step 1: find anchor (nearest tile; highest path-index wins on equal distance)
+  // Step 1: find anchor — nearest path tile; highest index wins on equal distance
   let minD = Infinity;
   let anchorIdx = 0;
   for (let i = 0; i < pathTiles.length; i++) {
@@ -71,11 +71,19 @@ export function computeCoveredTileIndices(
     if (d < minD || (d === minD && i > anchorIdx)) { minD = d; anchorIdx = i; }
   }
 
-  // Step 2: expand ±rangeTiles steps along the road (follows curves correctly)
-  const start = Math.max(0, anchorIdx - rangeTiles);
-  const end   = Math.min(pathTiles.length - 1, anchorIdx + rangeTiles);
+  // Step 2: select a window of exactly `rangeTiles` tiles in path order.
+  //   Centered on anchor (floor(rangeTiles/2) tiles before it).
+  //   Window clamps at array boundaries without exceeding rangeTiles total.
+  //   Works for any path shape — follows road order, never skips corners.
+  const half   = Math.floor(rangeTiles / 2);
+  const rawSt  = anchorIdx - half;
+  const start  = Math.max(0, rawSt);
+  const end    = Math.min(pathTiles.length - 1, start + rangeTiles - 1);
+  // If end was clamped, shift start back to preserve the full count
+  const adjSt  = Math.max(0, end - rangeTiles + 1);
+
   const indices: number[] = [];
-  for (let i = start; i <= end; i++) indices.push(i);
+  for (let i = adjSt; i <= end; i++) indices.push(i);
   return indices;
 }
 
