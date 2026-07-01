@@ -4,12 +4,13 @@ export type PlantType = "cactus" | "mushroom" | "sunflower" | "pimenta" | "trepa
 export type BugType     = "formiga" | "besouro" | "mosquito" | "lagarta";
 export type WeatherType = "sol" | "tempestade" | "geada";
 
-export const $selectedPlant = atom<PlantType>("cactus");
-export const $devStartWave  = atom(1);
-export const $devBugFilter  = atom<BugType | null>(null);
-export const $waveTimer          = atom(0);    // segundos decorridos na wave atual
-export const $weatherRemainingS  = atom(0);    // segundos restantes no evento ativo
+export const $selectedPlant      = atom<PlantType>("cactus");
+export const $devStartWave       = atom(1);
+export const $devBugFilter       = atom<BugType | null>(null);
+export const $waveTimer          = atom(0);
+export const $weatherRemainingS  = atom(0);
 export const $nextWeatherEvent   = atom<{ type: WeatherType; inSeconds: number } | null>(null);
+export const $hoveredSlotPlant   = atom<PlantType | null>(null);
 
 export interface PvbGameState {
   towerHp: number;
@@ -23,6 +24,7 @@ export interface PvbGameState {
   shopOffers: PlantType[];
   plantsInField: Partial<Record<PlantType, number>>;
   weather: WeatherType | null;
+  sellMode: boolean;
 }
 
 const INITIAL: PvbGameState = {
@@ -31,6 +33,7 @@ const INITIAL: PvbGameState = {
   wave: 1, energy: 100, score: 0,
   shopPhase: false, shopOffers: [],
   plantsInField: {}, weather: null,
+  sellMode: false,
 };
 
 export const $pvbGame = atom<PvbGameState>({ ...INITIAL });
@@ -97,8 +100,22 @@ export function pvbRandomOffers(count = 3): PlantType[] {
   return shuffled.slice(0, count);
 }
 
+export function pvbToggleSellMode() {
+  const s = $pvbGame.get();
+  $pvbGame.set({ ...s, sellMode: !s.sellMode });
+}
+
+export function pvbSellPlant(type: PlantType) {
+  const s = $pvbGame.get();
+  const count = Math.max(0, (s.plantsInField[type] ?? 1) - 1);
+  const newPIF = { ...s.plantsInField };
+  if (count === 0) delete newPIF[type]; else newPIF[type] = count;
+  $pvbGame.set({ ...s, energy: Math.max(0, s.energy - 50), plantsInField: newPIF });
+}
+
 export function pvbResetGame() {
   $pvbGame.set({ ...INITIAL });
   $selectedPlant.set("cactus");
+  $hoveredSlotPlant.set(null);
 }
 

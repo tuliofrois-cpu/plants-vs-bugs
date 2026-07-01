@@ -11,31 +11,38 @@ export interface PlantConfig {
   emoji: string;
   color: number;
   range: number;
+  rangeTiles: number;
   damage: number;
   fireRate: number; // shots per second (0 = no attack)
   cost: number;
+  description: string;
 }
 
 export const PLANT_CONFIGS: Record<PlantType, PlantConfig> = {
   cactus: {
     type: "cactus", label: "Cacto", emoji: "🌵",
-    color: 0x1a6b1a, range: 130, damage: 1, fireRate: 1, cost: 50,
+    color: 0x1a6b1a, range: 130, rangeTiles: 3, damage: 1, fireRate: 1, cost: 50,
+    description: "Atira projéteis no bug mais próximo no alcance.",
   },
   mushroom: {
     type: "mushroom", label: "Cogumelo", emoji: "🍄",
-    color: 0x6b3a1a, range: 100, damage: 1, fireRate: 0.8, cost: 75,
+    color: 0x6b3a1a, range: 100, rangeTiles: 2, damage: 1, fireRate: 0.8, cost: 75,
+    description: "Causa dano em área em todos os bugs no alcance.",
   },
   sunflower: {
     type: "sunflower", label: "Girassol", emoji: "🌻",
-    color: 0xd4a017, range: 0, damage: 0, fireRate: 0, cost: 40,
+    color: 0xd4a017, range: 0, rangeTiles: 0, damage: 0, fireRate: 0, cost: 40,
+    description: "Gera +20 ⚡ a cada 5s. Bônus +10% durante Sol Forte.",
   },
   pimenta: {
     type: "pimenta", label: "Pimenta", emoji: "🌶️",
-    color: 0xcc2200, range: 120, damage: 0, fireRate: 1.2, cost: 60,
+    color: 0xcc2200, range: 120, rangeTiles: 3, damage: 0, fireRate: 1.2, cost: 60,
+    description: "Queimadura + slow 40% por 10s. (❄️ Geada: slow 60%)",
   },
   trepadeira: {
     type: "trepadeira", label: "Trepadeira", emoji: "🌿",
-    color: 0x2d5a1b, range: 110, damage: 0, fireRate: 1 / 3, cost: 65,
+    color: 0x2d5a1b, range: 110, rangeTiles: 3, damage: 0, fireRate: 1 / 3, cost: 65,
+    description: "Enraíza o bug mais próximo por 2s a cada 3s.",
   },
 };
 
@@ -51,8 +58,10 @@ export function getScaledCost(config: PlantConfig, inField: number): number {
 }
 
 export class Plant extends Phaser.GameObjects.Rectangle {
+  readonly type: PlantType;
   private readonly config: PlantConfig;
   private readonly projectiles: Projectile[];
+  private readonly emojiText: Phaser.GameObjects.Text;
   private cooldown    = 0;
   private energyTimer = 0;
 
@@ -66,10 +75,10 @@ export class Plant extends Phaser.GameObjects.Rectangle {
     super(scene, x, y, PLANT_SIZE, PLANT_SIZE, config.color);
     scene.add.existing(this);
     this.setDepth(5);
+    this.type        = config.type;
     this.config      = config;
     this.projectiles = projectiles;
-
-    scene.add.text(x, y, config.emoji, { fontSize: "22px" }).setOrigin(0.5).setDepth(6);
+    this.emojiText   = scene.add.text(x, y, config.emoji, { fontSize: "22px" }).setOrigin(0.5).setDepth(6);
   }
 
   update(delta: number, bugs: Bug[]) {
@@ -171,5 +180,10 @@ export class Plant extends Phaser.GameObjects.Rectangle {
       ease: "Power1",
       onComplete: () => text.destroy(),
     });
+  }
+
+  destroy(fromScene?: boolean) {
+    this.emojiText.destroy();
+    super.destroy(fromScene);
   }
 }

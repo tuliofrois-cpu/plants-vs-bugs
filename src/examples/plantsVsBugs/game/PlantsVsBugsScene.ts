@@ -3,33 +3,32 @@ import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
 import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS, getScaledCost } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devBugFilter, $devStartWave, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $hoveredSlotPlant, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSellPlant, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
 import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWeatherStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
 const C_PATH           = 0x8b7355;
+const C_PATH_GRID      = 0x7a6645;
+const C_PATH_DOT       = 0xa08855;
 const C_SLOT_EMPTY     = 0x1a5c1a;
 const C_SLOT_HOVER     = 0x2a7a2a;
 const C_SLOT_NO_ENERGY = 0x5c1a1a;
 const C_SLOT_BORDER    = 0x44cc44;
-const C_TOWER       = 0xd4a017;
-const C_ENTRY       = 0x3a7ebf;
+const C_TOWER          = 0xd4a017;
+const C_ENTRY          = 0x3a7ebf;
 const FONT = { fontSize: "11px", color: "#ffffff", fontFamily: "monospace" };
 
 const SPAWN_INTERVAL = 2000;
-const BETWEEN_WAVES  = 3000;
 const MAX_WAVES      = 5;
 
-// Bug types cycled per wave (cycling through the list for each spawn slot)
 const WAVE_BUG_TYPES: BugType[][] = [
-  ["formiga"],                                          // wave 1
-  ["formiga", "besouro"],                              // wave 2
-  ["mosquito", "formiga", "mosquito"],                 // wave 3
-  ["formiga", "besouro", "mosquito"],                  // wave 4
-  ["formiga", "lagarta", "besouro", "mosquito"],       // wave 5
+  ["formiga"],
+  ["formiga", "besouro"],
+  ["mosquito", "formiga", "mosquito"],
+  ["formiga", "besouro", "mosquito"],
+  ["formiga", "lagarta", "besouro", "mosquito"],
 ];
 
-// Wave 1 → 5 bugs, wave 2 → 7, wave 3 → 9, ...
 function bugsForWave(wave: number) { return 3 + wave * 2; }
 
 interface SlotObject {
@@ -37,17 +36,19 @@ interface SlotObject {
   worldX: number;
   worldY: number;
   occupied: boolean;
+  plant?: Plant;
+  plantType?: PlantType;
 }
-
 
 export class PlantsVsBugsScene extends Phaser.Scene {
   private bugs: Bug[] = [];
   private plants: Plant[] = [];
   private projectiles: Projectile[] = [];
   private slotObjects: SlotObject[] = [];
+  private rangeGfx?: Phaser.GameObjects.Graphics;
   private spawnTimer?: Phaser.Time.TimerEvent;
   private storeUnsub?: () => void;
-  private allBugsSpawned = false;
+  private allBugsSpawned  = false;
   private waitingNextWave = false;
   private pendingWave: number | null = null;
   private prevShopPhase    = false;
@@ -70,17 +71,15 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.cameras.main.setZoom(zoom);
     this.cameras.main.centerOn(map.worldW / 2, map.worldH / 2);
 
+    this.rangeGfx = this.add.graphics().setDepth(3);
     this.drawPath(map);
-    this.drawPathDashes(map);
     this.drawSlots(map);
     this.drawEntrance(map);
     this.drawTower(map);
 
     if ($pvbGame.get().shopPhase) {
-      // Loja já aberta pelo React (restart/jumpToWave): usa o wave já definido no store
       this.pendingWave = $pvbGame.get().wave;
     } else {
-      // Primeira carga: usa devStartWave e abre a loja
       const startWave = $devStartWave.get();
       $pvbGame.set({ ...$pvbGame.get(), wave: startWave });
       this.pendingWave = startWave;
@@ -95,7 +94,6 @@ export class PlantsVsBugsScene extends Phaser.Scene {
         this.bugs = [];
       }
 
-      // Shop closed → start the pending wave
       if (this.prevShopPhase && !state.shopPhase && this.pendingWave !== null) {
         const wave = this.pendingWave;
         this.pendingWave    = null;
@@ -114,32 +112,22 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     const state = $pvbGame.get();
     if (state.gameOver || state.gameWon) return;
 
-    // Bugs
     for (let i = this.bugs.length - 1; i >= 0; i--) {
       const bug = this.bugs[i];
-      if (!bug.active) {
-        this.bugs.splice(i, 1);
-      } else {
-        bug.update(delta);
-      }
+      if (!bug.active) this.bugs.splice(i, 1);
+      else bug.update(delta);
     }
 
-    // Plants scan for targets
     for (const plant of this.plants) {
       if (plant.active) plant.update(delta, this.bugs);
     }
 
-    // Projectiles move toward their target
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const proj = this.projectiles[i];
-      if (!proj.active) {
-        this.projectiles.splice(i, 1);
-      } else {
-        proj.update(delta);
-      }
+      if (!proj.active) this.projectiles.splice(i, 1);
+      else proj.update(delta);
     }
 
-    // Wave complete: all bugs gone and tower still alive
     if (this.allBugsSpawned && this.bugs.length === 0 && !this.waitingNextWave) {
       this.waitingNextWave  = true;
       this.weatherRemaining = 0;
@@ -161,35 +149,16 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.tickWeather(delta);
   }
 
-  private showFloatingScore(x: number, y: number, points: number) {
-    const text = this.add
-      .text(x, y - 10, `+${points}`, {
-        fontSize: "13px", color: "#ffee00",
-        fontFamily: "monospace", stroke: "#000000", strokeThickness: 3,
-      })
-      .setOrigin(0.5)
-      .setDepth(20);
-
-    this.tweens.add({
-      targets: text,
-      y: y - 40,
-      alpha: 0,
-      duration: 1500,
-      ease: "Power1",
-      onComplete: () => text.destroy(),
-    });
-  }
+  // ── Weather ────────────────────────────────────────────────────────────
 
   private tickWeather(delta: number) {
     const state = $pvbGame.get();
     if (state.shopPhase) return;
 
-    // Cronômetro da wave
     this.waveElapsedMs += delta;
     const elapsedSec = Math.floor(this.waveElapsedMs / 1000);
     if (elapsedSec !== $waveTimer.get()) $waveTimer.set(elapsedSec);
 
-    // Dispara eventos agendados
     for (let i = this.waveEvents.length - 1; i >= 0; i--) {
       if (this.waveElapsedMs >= this.waveEvents[i].startAt) {
         const { type } = this.waveEvents.splice(i, 1)[0];
@@ -197,7 +166,6 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       }
     }
 
-    // Toca o evento ativo
     if (state.weather) {
       this.weatherRemaining -= delta;
       if (this.weatherRemaining <= 0) {
@@ -208,11 +176,10 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       }
     }
 
-    // Atualiza atoms de display (só muda quando o valor em segundos muda)
     const remS = state.weather ? Math.max(0, Math.ceil(this.weatherRemaining / 1000)) : 0;
     if (remS !== $weatherRemainingS.get()) $weatherRemainingS.set(remS);
 
-    const nextEv = this.waveEvents.length > 0
+    const nextEv  = this.waveEvents.length > 0
       ? this.waveEvents.reduce((a, b) => a.startAt < b.startAt ? a : b)
       : null;
     const nextInS = nextEv ? Math.max(0, Math.ceil((nextEv.startAt - this.waveElapsedMs) / 1000)) : null;
@@ -227,13 +194,9 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   private startWeatherEvent(type: WeatherType) {
     const duration = Phaser.Math.Between(15000, 20000);
     this.weatherRemaining = duration;
-
     if (type === "tempestade") {
       this.bugs.forEach(b => { if (b.active) b.weatherMult = 1.3; });
     }
-    // "sol"   → buff no Girassol, tratado em Plant.ts
-    // "geada" → buff na Pimenta (slow +50%), tratado em Plant.ts
-
     pvbSetWeather(type);
     this.showWeatherBanner(type);
     playWeatherStart(type);
@@ -255,30 +218,20 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   }
 
   private showWaveAnnouncement(wave: number) {
-    const cx = this.scale.width  / 2;
-    const cy = this.scale.height / 2;
     const text = this.add
-      .text(cx, cy, `Wave ${wave}!`, {
+      .text(this.scale.width / 2, this.scale.height / 2, `Wave ${wave}!`, {
         fontSize: "42px", color: "#ffffff",
         fontFamily: "monospace", stroke: "#000000", strokeThickness: 5,
       })
-      .setOrigin(0.5)
-      .setDepth(50)
-      .setScrollFactor(0);
-
+      .setOrigin(0.5).setDepth(50).setScrollFactor(0);
     this.time.delayedCall(1500, () => { if (text.active) text.destroy(); });
   }
 
-  private spawnBug(
-    config: BugConfig,
-    waypointIndex = 1,
-    startX?: number,
-    startY?: number,
-  ) {
+  // ── Bug spawning ────────────────────────────────────────────────────────
+
+  private spawnBug(config: BugConfig, waypointIndex = 1, startX?: number, startY?: number) {
     const bug = new Bug(
-      this,
-      config,
-      FLOOR_1_MAP.waypoints,
+      this, config, FLOOR_1_MAP.waypoints,
       () => { pvbDamageTower(); playTowerDamage(); },
       (x, y, wpIdx) => {
         pvbAddEnergy(config.energyDrop);
@@ -293,13 +246,9 @@ export class PlantsVsBugsScene extends Phaser.Scene {
           });
         }
       },
-      waypointIndex,
-      startX,
-      startY,
+      waypointIndex, startX, startY,
     );
     this.bugs.push(bug);
-    // Aplica efeito climático ativo a bugs recém-spawnados
-    // (sol e geada afetam apenas plantas — só tempestade afeta bugs)
     if ($pvbGame.get().weather === "tempestade") bug.weatherMult = 1.3;
   }
 
@@ -309,13 +258,11 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.waveElapsedMs   = 0;
     $waveTimer.set(0);
 
-    // 1 evento pró-jogador (sol ou geada) + 1 evento pró-bug (tempestade) por wave
     const playerType: WeatherType = Math.random() < 0.5 ? "sol" : "geada";
-    const bugType:    WeatherType = "tempestade";
     const firstIsBug  = Math.random() < 0.5;
     this.waveEvents = [
-      { type: firstIsBug ? bugType : playerType,    startAt: 20000 },
-      { type: firstIsBug ? playerType : bugType,    startAt: 60000 },
+      { type: firstIsBug ? "tempestade" : playerType, startAt: 20000 },
+      { type: firstIsBug ? playerType : "tempestade", startAt: 60000 },
     ];
 
     this.showWaveAnnouncement(wave);
@@ -343,67 +290,74 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     });
   }
 
-  // ── Slot click ─────────────────────────────────────────────────────────
+  // ── Slot interaction ────────────────────────────────────────────────────
 
   private onSlotClick(slot: SlotObject) {
     const state = $pvbGame.get();
     if (slot.occupied || state.gameOver || state.shopPhase) return;
-    const type   = $selectedPlant.get();
-    const config = PLANT_CONFIGS[type];
+    const type    = $selectedPlant.get();
+    const config  = PLANT_CONFIGS[type];
     const inField = state.plantsInField[type] ?? 0;
-    const cost   = getScaledCost(config, inField);
+    const cost    = getScaledCost(config, inField);
     if (!pvbSpendEnergy(cost)) return;
 
     pvbPlantPlaced(type);
-    slot.occupied = true;
+    slot.occupied  = true;
+    slot.plantType = type;
     slot.fill.setFillStyle(C_SLOT_EMPTY);
     playPlantPlaced();
-    this.plants.push(new Plant(this, slot.worldX, slot.worldY, config, this.projectiles));
+    slot.plant = new Plant(this, slot.worldX, slot.worldY, config, this.projectiles);
+    this.plants.push(slot.plant);
   }
 
-  // ── Map drawing ────────────────────────────────────────────────────────
+  // ── Range highlight ─────────────────────────────────────────────────────
 
-  private drawPath(map: MapLayout) {
-    const g  = this.add.graphics();
-    const hw = map.pathHalfWidth;
-    g.fillStyle(C_PATH, 1);
-
-    const pts = map.waypoints;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-
-      if (a.y === b.y) {
-        const x1 = Math.min(a.x, b.x) - hw;
-        const w  = Math.abs(b.x - a.x) + hw * 2;
-        g.fillRect(x1, a.y - hw, w, hw * 2);
-      } else {
-        const y1 = Math.min(a.y, b.y) - hw;
-        const h  = Math.abs(b.y - a.y) + hw * 2;
-        g.fillRect(a.x - hw, y1, hw * 2, h);
+  private showRangeHighlight(slotX: number, slotY: number) {
+    if (!this.rangeGfx) return;
+    this.rangeGfx.clear();
+    const type = $selectedPlant.get();
+    const rangePixels = PLANT_CONFIGS[type].range;
+    if (rangePixels === 0) return;
+    const ts = FLOOR_1_MAP.tileSize;
+    this.rangeGfx.fillStyle(0xffdd00, 0.3);
+    this.rangeGfx.lineStyle(1, 0xffdd00, 0.7);
+    for (const tile of FLOOR_1_MAP.pathTiles) {
+      const dx = tile.x - slotX;
+      const dy = tile.y - slotY;
+      if (Math.sqrt(dx * dx + dy * dy) <= rangePixels) {
+        this.rangeGfx.fillRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
+        this.rangeGfx.strokeRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
       }
     }
   }
 
-  private drawPathDashes(map: MapLayout) {
-    const g = this.add.graphics();
-    g.fillStyle(0xa08855, 0.45);
-    const STEP = 22;
-    const DS   = 5;
-    const pts  = map.waypoints;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const len = Math.sqrt(dx * dx + dy * dy);
-      const steps = Math.floor(len / STEP);
-      for (let j = 1; j < steps; j++) {
-        const t  = j / steps;
-        const cx = a.x + dx * t;
-        const cy = a.y + dy * t;
-        g.fillRect(cx - DS / 2, cy - DS / 2, DS, DS);
-      }
+  private clearRangeHighlight() {
+    this.rangeGfx?.clear();
+  }
+
+  // ── Map drawing ─────────────────────────────────────────────────────────
+
+  private drawPath(map: MapLayout) {
+    const ts = map.tileSize;
+    const g  = this.add.graphics().setDepth(0);
+
+    // Fill tiles
+    g.fillStyle(C_PATH, 1);
+    for (const tile of map.pathTiles) {
+      g.fillRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
+    }
+
+    // Grid lines
+    g.lineStyle(1, C_PATH_GRID, 0.4);
+    for (const tile of map.pathTiles) {
+      g.strokeRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
+    }
+
+    // Center dots (texture)
+    g.fillStyle(C_PATH_DOT, 0.35);
+    const ds = 4;
+    for (const tile of map.pathTiles) {
+      g.fillRect(tile.x - ds / 2, tile.y - ds / 2, ds, ds);
     }
   }
 
@@ -412,33 +366,62 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.slotObjects = [];
 
     for (const slotPos of map.plantSlots) {
-      // Bright green border (not interactive)
-      this.add.rectangle(slotPos.x, slotPos.y, s + 6, s + 6, C_SLOT_BORDER);
+      this.add.rectangle(slotPos.x, slotPos.y, s + 6, s + 6, C_SLOT_BORDER).setDepth(1);
 
-      // Dark green fill — this one listens for clicks
       const fill = this.add
         .rectangle(slotPos.x, slotPos.y, s, s, C_SLOT_EMPTY)
-        .setInteractive({ useHandCursor: true });
+        .setInteractive({ useHandCursor: true })
+        .setDepth(2);
 
       const slot: SlotObject = {
-        fill,
-        worldX: slotPos.x,
-        worldY: slotPos.y,
-        occupied: false,
+        fill, worldX: slotPos.x, worldY: slotPos.y, occupied: false,
       };
 
-      fill.on("pointerdown", () => this.onSlotClick(slot));
+      fill.on("pointerdown", () => {
+        const state = $pvbGame.get();
+        if (state.sellMode) {
+          if (slot.occupied && slot.plant && slot.plantType) {
+            const type = slot.plantType;
+            slot.plant.destroy();
+            const idx = this.plants.indexOf(slot.plant);
+            if (idx !== -1) this.plants.splice(idx, 1);
+            slot.occupied  = false;
+            slot.plant     = undefined;
+            slot.plantType = undefined;
+            fill.setFillStyle(C_SLOT_EMPTY);
+            pvbSellPlant(type);
+          }
+          return;
+        }
+        this.onSlotClick(slot);
+      });
+
       fill.on("pointerover", () => {
-        if (slot.occupied) return;
-        const state   = $pvbGame.get();
+        const state = $pvbGame.get();
+        if (slot.occupied) {
+          if (state.sellMode && slot.plant) slot.plant.setFillStyle(0x8b0000);
+          $hoveredSlotPlant.set(slot.plantType ?? null);
+          return;
+        }
+        if (state.gameOver || state.shopPhase) return;
         const cfg     = PLANT_CONFIGS[$selectedPlant.get()];
         const inField = state.plantsInField[$selectedPlant.get()] ?? 0;
         const cost    = getScaledCost(cfg, inField);
-        const canAfford = state.energy >= cost;
-        fill.setFillStyle(canAfford ? C_SLOT_HOVER : C_SLOT_NO_ENERGY);
+        fill.setFillStyle(state.energy >= cost ? C_SLOT_HOVER : C_SLOT_NO_ENERGY);
+        this.showRangeHighlight(slot.worldX, slot.worldY);
       });
+
       fill.on("pointerout", () => {
-        if (!slot.occupied) fill.setFillStyle(C_SLOT_EMPTY);
+        if (slot.occupied) {
+          if (slot.plant && slot.plantType) {
+            slot.plant.setFillStyle(PLANT_CONFIGS[slot.plantType].color);
+          }
+          $hoveredSlotPlant.set(null);
+          return;
+        }
+        fill.setFillStyle(C_SLOT_EMPTY);
+        $hoveredSlotPlant.set(null);
+        this.clearRangeHighlight();
       });
 
       this.slotObjects.push(slot);
@@ -447,14 +430,29 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
   private drawEntrance(map: MapLayout) {
     const { x, y } = map.entrance;
-    this.add.rectangle(x, y, 40, 50, C_ENTRY);
-    this.add.text(x, y - 36, "SPAWN", FONT).setOrigin(0.5);
+    this.add.rectangle(x, y, 40, 50, C_ENTRY).setDepth(4);
+    this.add.text(x, y - 36, "SPAWN", FONT).setOrigin(0.5).setDepth(4);
   }
 
   private drawTower(map: MapLayout) {
     const { x, y } = map.tower;
-    this.add.rectangle(x, y, 60, 60, C_TOWER);
+    this.add.rectangle(x, y, 60, 60, C_TOWER).setDepth(4);
     this.add.text(x, y, "TORRE", { ...FONT, fontSize: "13px", fontStyle: "bold" })
-      .setOrigin(0.5);
+      .setOrigin(0.5).setDepth(4);
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────
+
+  private showFloatingScore(x: number, y: number, points: number) {
+    const text = this.add
+      .text(x, y - 10, `+${points}`, {
+        fontSize: "13px", color: "#ffee00",
+        fontFamily: "monospace", stroke: "#000000", strokeThickness: 3,
+      })
+      .setOrigin(0.5).setDepth(20);
+    this.tweens.add({
+      targets: text, y: y - 40, alpha: 0, duration: 1500, ease: "Power1",
+      onComplete: () => text.destroy(),
+    });
   }
 }
