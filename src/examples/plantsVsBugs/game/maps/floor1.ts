@@ -157,61 +157,66 @@ function tc(col: string, row: number): MapWaypoint {
 }
 
 //
-// Z-SHAPED PATH  (display A-M × 1-10)
-// Curvas em colunas INTERIORES (J e D) — não nas bordas.
-// Cada trecho reto tem slots nos DOIS lados; curvas também.
+// S-SHAPED PATH  (display A-M × 1-10)
+// Caminho vai até a PENÚLTIMA coluna de cada lado (L à direita, B à esquerda).
+// Colunas das bordas (M e A) ficam livres → slots dos DOIS lados nos verticais.
+// Primeiros 4 tiles (A2-D2) e últimos 5 tiles (I9-M9) = zonas sem slots.
 //
 //      A    B    C    D    E    F    G    H    I    J    K    L    M
-//  1  [S]   V    V    V    V    V   [S]   V    V    V    V    V    V
-//  2  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  vvv   V    V    V
-//  3   V   [S]   V    V   [S]   V    V    V   [S]  vvv  [S]   V    V
-//  4   V    V    V    V    V    V    V    V   [S]  vvv  [S]   V    V
-//  5   V    V    V   <<<  <<<  <<<  <<<  <<<  <<<  vvv   V    V    V
-//  6   V    V   [S]  vvv  [S]   V   [S]   V    V    V    V    V    V
-//  7   V    V   [S]  vvv  [S]   V    V    V    V    V    V    V    V
-//  8   V    V    V   vvv   V    V   [S]   V    V    V    V    V    V
-//  9   V    V    V   >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>
-// 10   V    V    V    V    V   [S]   V    V    V   [S]   V    V    V
+//  1   V    V    V    V    V    V    V   [S]   V    V    V    V    V
+//  2  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  vvv   V
+//  3   V    V    V    V    V   [S]   V    V    V    V    V   vvv   V
+//  4   V    V    V    V    V    V    V    V    V    V   [S]  vvv  [S]
+//  5   V    V    V    V    V   [S]   V    V   [S]   V   [S]  vvv  [S]
+//  6   V   <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  vvv   V
+//  7  [S]  vvv  [S]   V    V   [S]   V    V   [S]   V    V    V    V
+//  8  [S]  vvv  [S]   V    V    V   [S]   V    V    V    V    V    V
+//  9   V   >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>   V    V    V    V
+// 10   V    V    V    V    V    V   [S]   V    V    V    V    V    V
 //
 // [INÍCIO] = margem esquerda (linha 2)   [BASE] = margem direita (linha 9)
 // [S] = slot  V = vazio  >>> / <<< / vvv = caminho (terra)
 //
-// Slots nos DOIS lados de cada trecho:
-//   linha 2  → acima (linha 1) e abaixo (linha 3)
-//   col J    → esquerda (col I) e direita (col K)  ← AMBOS OS LADOS
-//   linha 5  → acima (linha 4) e abaixo (linha 6)
-//   col D    → esquerda (col C) e direita (col E)  ← AMBOS OS LADOS
-//   linha 9  → acima (linha 8) e abaixo (linha 10)
+// Slots nos DOIS lados de cada trecho vertical:
+//   col L (rows 3-6) → esq col K  + dir col M  ← AMBOS OS LADOS
+//   col B (rows 6-9) → esq col A  + dir col C  ← AMBOS OS LADOS (col A = borda, livre!)
+// Slots nos DOIS lados dos horizontais:
+//   linha 2 → acima linha 1, abaixo linha 3
+//   linha 6 → acima linha 5, abaixo linha 7
+//   linha 9 → acima linha 8, abaixo linha 10
 
 // First/last waypoints are in the left/right margins (outside the grid).
 // computePathTiles filters out-of-grid coords → pathTiles stays grid-only.
 const WAYPOINTS: MapWaypoint[] = [
   { x: OX / 2,                    y: GY + 1 * TS + TS / 2 }, // INÍCIO (margem esq, linha 2)
-  tc("A",  2),  // entrada no grid — linha 2 →
-  tc("J",  2),  // curva ↓ col J  (interior: slots em I e K dos dois lados)
-  tc("J",  5),  // curva ← linha 5
-  tc("D",  5),  // curva ↓ col D  (interior: slots em C e E dos dois lados)
-  tc("D",  9),  // curva → linha 9
+  tc("A",  2),  // entrada → linha 2 até penúltima col direita (L)
+  tc("L",  2),  // curva ↓ col L  (col M fica livre = slots à direita!)
+  tc("L",  6),  // curva ← linha 6
+  tc("B",  6),  // curva ↓ col B  (col A fica livre = slots à esquerda!)
+  tc("B",  9),  // curva → linha 9
   tc("M",  9),  // saída do grid
   { x: OX + FW + OXR / 2, y: GY + 8 * TS + TS / 2 },        // BASE (margem dir, linha 9)
 ];
 
 const PLANT_SLOTS: MapWaypoint[] = [
-  // Linha 1 — acima do caminho da linha 2 (2 slots)
-  tc("A", 1), tc("G", 1),
-  // Linha 3 — abaixo do caminho da linha 2 (3 slots; I3 cobre canto I2↔J3)
-  tc("B", 3), tc("E", 3), tc("I", 3),
-  // Col I e col K — flanqueiam col J vertical nos DOIS lados (4 slots)
-  tc("I", 4),                           // esq de J4 e acima de I5 (canto duplo)
-  tc("K", 3), tc("K", 4),              // dir de J3 e J4
-  // Linha 6 — abaixo do caminho da linha 5, AMBOS os lados do canto com col D (3 slots)
-  tc("C", 6), tc("E", 6), tc("G", 6),  // C6 = esq de D6; E6 = dir de D6 e abaixo E5
-  // Col C e col E — flanqueiam col D vertical nos DOIS lados (2 slots)
-  tc("C", 7), tc("E", 7),
-  // Linha 8 — acima do caminho da linha 9 (1 slot)
+  // Linha 1 — acima da linha 2 (zona central, fora dos 4 tiles iniciais sem slot)
+  tc("H", 1),
+  // Linha 3 — abaixo da linha 2
+  tc("F", 3),
+  // Col K e col M — flanqueiam col L nos DOIS lados (linhas 4-5)
+  tc("K", 4), tc("M", 4),   // ambos os lados de L4
+  tc("K", 5), tc("M", 5),   // ambos os lados de L5  (K5 cobre também canto K6)
+  // Linha 5 — acima da linha 6
+  tc("F", 5), tc("I", 5),
+  // Linha 7 — abaixo da linha 6
+  tc("F", 7), tc("I", 7),
+  // Col A e col C — flanqueiam col B nos DOIS lados (linhas 7-8)
+  tc("A", 7), tc("C", 7),   // ambos os lados de B7  (col A = borda, agora livre!)
+  tc("A", 8), tc("C", 8),   // ambos os lados de B8  (C8 cobre também canto C9)
+  // Linha 8 — acima da linha 9 (fora dos 5 tiles finais sem slot)
   tc("G", 8),
-  // Linha 10 — abaixo do caminho da linha 9 (2 slots)
-  tc("F", 10), tc("J", 10),
+  // Linha 10 — abaixo da linha 9
+  tc("G", 10),
 ];
 
 export const FLOOR_1_MAP: MapLayout = {
