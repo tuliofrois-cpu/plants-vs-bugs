@@ -3,7 +3,7 @@ import { FLOOR_1_MAP, GRID_COLS, computeCoveredTileIndices, type MapLayout } fro
 import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS, getScaledCost } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devBugFilter, $devMode, $devStartWave, $hoveredSlotPlant, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbAddEnergy, pvbAddScore, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSellPlant, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
+import { $devBugFilter, $devMode, $devStartWave, $hoveredSlotPlant, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbAddEnergy, pvbAddScore, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSellPlant, pvbSetWeather, pvbSpendEnergy, pvbToggleSellMode, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
 import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWeatherStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
@@ -50,6 +50,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   private devUnsub?: () => void;
   private spawnTimer?: Phaser.Time.TimerEvent;
   private storeUnsub?: () => void;
+  private sellBtnBg?: Phaser.GameObjects.Rectangle;
+  private sellBtnLabel?: Phaser.GameObjects.Text;
   private allBugsSpawned  = false;
   private waitingNextWave = false;
   private pendingWave: number | null = null;
@@ -74,10 +76,12 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.cameras.main.centerOn(map.worldW / 2, map.worldH / 2);
 
     this.rangeGfx = this.add.graphics().setDepth(3);
+    this.drawFrame(map);
     this.drawPath(map);
     this.drawSlots(map);
     this.drawEntrance(map);
     this.drawTower(map);
+    this.createSellButton(map);
 
     if ($pvbGame.get().shopPhase) {
       this.pendingWave = $pvbGame.get().wave;
@@ -103,6 +107,14 @@ export class PlantsVsBugsScene extends Phaser.Scene {
         this.startWave(wave);
       }
       this.prevShopPhase = state.shopPhase;
+
+      // Sync sell button appearance
+      if (this.sellBtnBg && this.sellBtnLabel) {
+        const visible = !state.gameOver && !state.gameWon;
+        this.sellBtnBg.setVisible(visible).setActive(visible);
+        this.sellBtnLabel.setVisible(visible);
+        this.sellBtnBg.setFillStyle(state.sellMode ? 0x7a0000 : 0x2a0808);
+      }
     });
 
     this.devUnsub = $devMode.subscribe((on) => this.drawCoordinates(on));
@@ -341,6 +353,40 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
   // ── Map drawing ─────────────────────────────────────────────────────────
 
+  private drawFrame(map: MapLayout) {
+    const g = this.add.graphics().setDepth(-1);
+    g.fillStyle(0x111111, 1);
+    g.fillRect(map.frameX, map.frameY, map.frameW, map.frameH);
+  }
+
+  private createSellButton(map: MapLayout) {
+    const btnX = map.frameX + map.frameW / 2;
+    const gridBottom = map.gridOffsetY + map.rows * map.tileSize;
+    const frameBottom = map.frameY + map.frameH;
+    const btnY = (gridBottom + frameBottom) / 2;
+
+    this.sellBtnBg = this.add
+      .rectangle(btnX, btnY, 148, 24, 0x2a0808)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(6);
+
+    this.sellBtnLabel = this.add
+      .text(btnX, btnY, "🗑️ VENDER (-50 ⚡)", { ...FONT, fontSize: "10px" })
+      .setOrigin(0.5)
+      .setDepth(7);
+
+    this.sellBtnBg.on("pointerdown", () => {
+      const s = $pvbGame.get();
+      if (!s.gameOver && !s.gameWon) pvbToggleSellMode();
+    });
+    this.sellBtnBg.on("pointerover", () => {
+      this.sellBtnBg?.setFillStyle(0x4a1818);
+    });
+    this.sellBtnBg.on("pointerout", () => {
+      this.sellBtnBg?.setFillStyle($pvbGame.get().sellMode ? 0x7a0000 : 0x2a0808);
+    });
+  }
+
   private drawPath(map: MapLayout) {
     const ts    = map.tileSize;
     const g     = this.add.graphics().setDepth(0);
@@ -452,14 +498,14 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     const { x, y } = map.entrance;
     const ts = map.tileSize;
     this.add.rectangle(x, y, ts * 0.8, ts, C_ENTRY).setDepth(4);
-    this.add.text(x, y, "SPAWN", { ...FONT, fontSize: "9px" }).setOrigin(0.5).setDepth(5);
+    this.add.text(x, y, "INÍCIO", { ...FONT, fontSize: "8px" }).setOrigin(0.5).setDepth(5);
   }
 
   private drawTower(map: MapLayout) {
     const { x, y } = map.tower;
     const ts = map.tileSize;
     this.add.rectangle(x, y, ts * 0.8, ts, C_TOWER).setDepth(4);
-    this.add.text(x, y, "TORRE", { ...FONT, fontSize: "9px", fontStyle: "bold" }).setOrigin(0.5).setDepth(5);
+    this.add.text(x, y, "BASE", { ...FONT, fontSize: "9px", fontStyle: "bold" }).setOrigin(0.5).setDepth(5);
   }
 
   // ── Coordinate grid (DEV mode only) ────────────────────────────────────

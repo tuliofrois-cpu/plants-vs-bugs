@@ -281,26 +281,6 @@ export const PlantsVsBugsGamePage: React.FC = () => {
           <div ref={hostRef} className="absolute inset-0" />
 
 
-          {/* Sell button */}
-          {!gameOver && !gameWon && (
-            <div className="absolute bottom-4 left-4 z-10">
-              <button
-                onClick={pvbToggleSellMode}
-                className={[
-                  "font-mono text-xs px-3 py-2 rounded border transition-all",
-                  sellMode
-                    ? "bg-red-700 border-red-400 text-white shadow-lg shadow-red-900/60"
-                    : "bg-black/70 border-red-900/60 text-red-300 hover:border-red-600 hover:bg-red-950/60",
-                ].join(" ")}
-              >
-                🗑️ VENDER (-50 ⚡)
-              </button>
-              {sellMode && (
-                <p className="text-red-400 font-mono text-xs mt-1 text-center">Clique numa planta</p>
-              )}
-            </div>
-          )}
-
           {/* Game Over */}
           {gameOver && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70">

@@ -7,9 +7,14 @@ export interface MapLayout {
   /** Grid dimensions */
   cols: number;
   rows: number;
-  /** Left/top pixel offset where the grid starts (space for coord labels) */
+  /** Pixel offset where grid tiles start (inside the dark frame) */
   gridOffsetX: number;
   gridOffsetY: number;
+  /** Dark moldura that wraps the grid + sell-button area */
+  frameX: number;
+  frameY: number;
+  frameW: number;
+  frameH: number;
   slotSize: number;
   entrance: MapWaypoint;
   tower: MapWaypoint;
@@ -123,80 +128,90 @@ function computePathTiles(
 
 // ── Map definition ──────────────────────────────────────────────────────────
 
-const TS  = 60;   // tile size in world pixels
-const OX  = 80;   // left margin: row-number labels + room for SPAWN indicator
-const OXR = 80;   // right margin: room for TORRE indicator
-const OY  = 30;   // top margin (space for column-letter labels)
+const TS        = 54;   // tile size (px) — reduced from 60 to compensate for frame overhead
+const OX        = 80;   // left margin  — INÍCIO indicator + row labels
+const OXR       = 80;   // right margin — BASE indicator
+const OY        = 30;   // top margin   — column-letter labels (DEV mode)
+const FP        = 10;   // frame inner padding (moldura edge → first grid tile)
+const SELL_AREA = 42;   // height below grid, inside frame, for the sell button
+
+const GX = OX + FP;     // 90  — grid pixel origin X
+const GY = OY + FP;     // 40  — grid pixel origin Y
+
+const FW = 2 * FP + 13 * TS;           // 722 — frame width
+const FH = FP + 10 * TS + SELL_AREA;   // 592 — frame height
 
 // Helper: tile center by letter (A-M) + row (1-10, 1-indexed display)
 function tc(col: string, row: number): MapWaypoint {
   const c = GRID_COLS.indexOf(col);
   const r = row - 1; // convert to 0-indexed
-  return tileCenter(c, r, TS, OX, OY);
+  return tileCenter(c, r, TS, GX, GY);
 }
 
 //
-// S-SHAPED PATH  (display coordinates A-M, rows 1-10)
-// Bugs entram pela margem esquerda (linha 1) e saem pela margem direita (linha 10).
+// S-SHAPED PATH  (display A-M × 1-10)
+// Linhas 1 e 10 têm SLOTS. Caminho serpenteia entre elas (linhas 2, 6, 9).
 //
-//        A    B    C    D    E    F    G    H    I    J    K    L    M
-//  1  [ENT] >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  vvv
-//  2    V    V   [S]   V   [S]   V   [S]   V   [S]   V    V   [S]  vvv
-//  3    V    V   [S]   V   [S]   V   [S]   V   [S]   V    V   [S]  vvv
-//  4    V    V   [S]   V   [S]   V   [S]   V    V    V    V   [S]  vvv
-//  5  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  vvv
-//  6  vvv  [S]   V   [S]   V   [S]   V    V    V    V    V    V    V
-//  7  vvv  [S]   V    V    V    V    V    V    V    V    V    V    V
+//      A    B    C    D    E    F    G    H    I    J    K    L    M
+//  1  [S]   V   [S]   V   [S]   V   [S]   V    V    V    V    V    V
+//  2  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  vvv
+//  3   V    V    V    V    V    V    V    V    V    V    V   [S]  vvv
+//  4   V    V    V    V    V    V    V    V    V    V    V   [S]  vvv
+//  5   V    V   [S]   V   [S]   V   [S]   V    V    V    V   [S]  vvv
+//  6  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  vvv
+//  7  vvv  [S]   V   [S]   V    V    V    V    V    V    V    V    V
 //  8  vvv  [S]   V    V    V    V    V    V    V    V    V    V    V
-//  9  vvv   V    V   [S]   V   [S]   V   [S]   V    V    V    V    V
-// 10  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  [T]
+//  9  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>
+// 10   V    V   [S]   V   [S]   V   [S]   V    V    V    V    V    V
 //
-// [ENT] = SPAWN na margem esquerda (fora do grid)
-// [T]   = TORRE na margem direita  (fora do grid)
-// [S] = slot de plantio  V = vazio  >>> / <<< / vvv = caminho
+// [INÍCIO] = margem esquerda (linha 2)   [BASE] = margem direita (linha 9)
+// [S] = slot  V = vazio  >>> / <<< / vvv = caminho (terra)
 
-// First and last waypoints are OUTSIDE the grid (in the left/right margins).
-// computePathTiles filters out-of-grid coords, so pathTiles remains grid-only.
+// First/last waypoints are in the left/right margins (outside the grid).
+// computePathTiles filters out-of-grid coords → pathTiles stays grid-only.
 const WAYPOINTS: MapWaypoint[] = [
-  { x: OX / 2,                    y: OY + 0 * TS + TS / 2 }, // SPAWN (margem esq, linha 1)
-  tc("A",  1),  // entrada no grid
-  tc("M",  1),  // curva → vertical direita ↓
-  tc("M",  5),  // curva → horizontal meio ←
-  tc("A",  5),  // curva → vertical esquerda ↓
-  tc("A", 10),  // curva → horizontal baixo →
-  tc("M", 10),  // saída do grid
-  { x: OX + 13 * TS + OXR / 2, y: OY + 9 * TS + TS / 2 }, // TORRE (margem dir, linha 10)
+  { x: OX / 2,                    y: GY + 1 * TS + TS / 2 }, // INÍCIO (margem esq, linha 2)
+  tc("A",  2),  // entrada no grid
+  tc("M",  2),  // curva → vertical direita ↓
+  tc("M",  6),  // curva → horizontal meio ←
+  tc("A",  6),  // curva → vertical esquerda ↓
+  tc("A",  9),  // curva → horizontal baixo →
+  tc("M",  9),  // saída do grid
+  { x: OX + FW + OXR / 2, y: GY + 8 * TS + TS / 2 },        // BASE (margem dir, linha 9)
 ];
 
 const PLANT_SLOTS: MapWaypoint[] = [
-  // Abaixo do caminho superior (linhas 2-4), cols C/E/G/I
-  tc("C", 2), tc("E", 2), tc("G", 2), tc("I", 2),
-  tc("C", 3), tc("E", 3), tc("G", 3), tc("I", 3),
-  tc("C", 4), tc("E", 4), tc("G", 4),
-  // À esquerda do vertical direito (col L, linhas 2-4)
-  tc("L", 2), tc("L", 3), tc("L", 4),
-  // Abaixo do caminho do meio / à direita do vertical esquerdo (linhas 6-8)
-  tc("B", 6), tc("D", 6), tc("F", 6),   // B6 é estratégico: entre linha 5 e vertical A
-  tc("B", 7), tc("B", 8),
-  // Acima do caminho inferior (linha 9)
-  tc("D", 9), tc("F", 9), tc("H", 9),
+  // Linha 1 — acima do caminho da linha 2 (4 slots)
+  tc("A", 1), tc("C", 1), tc("E", 1), tc("G", 1),
+  // Col L — à esquerda do vertical direito (col M, linhas 3-5) (3 slots; L5 cobre canto M5↔L6)
+  tc("L", 3), tc("L", 4), tc("L", 5),
+  // Linha 5 — acima do caminho da linha 6 (3 slots)
+  tc("C", 5), tc("E", 5), tc("G", 5),
+  // Linhas 7-8 — abaixo da linha 6 / direita do vertical A (3 slots; B7 e B8 cobrem cantos)
+  tc("B", 7), tc("D", 7),
+  tc("B", 8),
+  // Linha 10 — abaixo do caminho da linha 9 (3 slots)
+  tc("C", 10), tc("E", 10), tc("G", 10),
 ];
 
 export const FLOOR_1_MAP: MapLayout = {
-  worldW: OX + 13 * TS + OXR,  // 80 + 780 + 80 = 940
-  worldH: OY + 10 * TS,         // 30 + 600      = 630
+  worldW: OX + FW + OXR,   // 80 + 722 + 80 = 882
+  worldH: OY + FH,           // 30 + 592      = 622
   tileSize: TS,
   cols: 13,
   rows: 10,
-  gridOffsetX: OX,
-  gridOffsetY: OY,
-  slotSize: 46,
+  gridOffsetX: GX,            // 90
+  gridOffsetY: GY,            // 40
+  frameX: OX,                 // 80 — dark moldura left edge
+  frameY: OY,                 // 30 — dark moldura top edge
+  frameW: FW,                 // 722
+  frameH: FH,                 // 592
+  slotSize: 40,
 
-  // Entrance/tower mirror WAYPOINTS[0] and WAYPOINTS[last] (outside the grid).
-  entrance: { x: OX / 2,                    y: OY + 0 * TS + TS / 2 }, // linha 1, margem esq
-  tower:    { x: OX + 13 * TS + OXR / 2, y: OY + 9 * TS + TS / 2 }, // linha 10, margem dir
+  entrance: WAYPOINTS[0],
+  tower:    WAYPOINTS[WAYPOINTS.length - 1],
 
   waypoints: WAYPOINTS,
-  pathTiles: computePathTiles(WAYPOINTS, TS, OX, OY),
+  pathTiles: computePathTiles(WAYPOINTS, TS, GX, GY),
   plantSlots: PLANT_SLOTS,
 };
