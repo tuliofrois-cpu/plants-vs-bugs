@@ -23,6 +23,11 @@ function SubmitStatusLine({ status }: { status: SubmitStatus }) {
   return <p className={`font-mono text-xs mt-2 ${cls}`}>{text}</p>;
 }
 const BUG_TYPES:   BugType[]   = ["formiga", "besouro", "mosquito", "lagarta"];
+const WEATHER_DISPLAY = {
+  sol:        { icon: "☀️", label: "Sol Forte  +15⚡/3s",   cls: "bg-yellow-900/80 text-yellow-200 border-yellow-500/60" },
+  tempestade: { icon: "🌪️", label: "Tempestade +30% vel",  cls: "bg-gray-800/90  text-gray-100   border-gray-400/60"   },
+  geada:      { icon: "❄️", label: "Geada      -50% vel",  cls: "bg-blue-900/80  text-blue-200   border-blue-500/60"   },
+} as const;
 const HS_KEY = "pvb_highscore";
 
 const bugCssColor = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
@@ -36,7 +41,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
   const [highscore, setHighscore] = useState(() => Number(localStorage.getItem(HS_KEY) ?? 0));
   const [newRecord, setNewRecord] = useState(false);
 
-  const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score, shopPhase, shopOffers, plantsInField } = useStore($pvbGame);
+  const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score, shopPhase, shopOffers, plantsInField, weather } = useStore($pvbGame);
   const selectedPlant = useStore($selectedPlant);
 
   // Save highscore and submit to API when game ends
@@ -154,6 +159,15 @@ export const PlantsVsBugsGamePage: React.FC = () => {
         {/* Score */}
         <div className="text-xs text-yellow-300">⭐ {score.toLocaleString()}</div>
       </div>
+
+      {/* Weather banner */}
+      {weather && !gameOver && !gameWon && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+          <span className={`font-mono text-xs px-3 py-1 rounded-full border ${WEATHER_DISPLAY[weather].cls}`}>
+            {WEATHER_DISPLAY[weather].icon} {WEATHER_DISPLAY[weather].label}
+          </span>
+        </div>
+      )}
 
       {/* DEV panel */}
       <div className="fixed top-3 right-3 z-30 flex flex-col items-end gap-1">

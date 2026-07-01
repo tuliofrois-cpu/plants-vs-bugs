@@ -3,8 +3,8 @@ import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
 import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS, getScaledCost } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType } from "../lib/plantsVsBugsStore";
-import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWin } from "../lib/pvbAudio";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
+import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWeatherStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
 const C_PATH           = 0x8b7355;
@@ -50,7 +50,11 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   private allBugsSpawned = false;
   private waitingNextWave = false;
   private pendingWave: number | null = null;
-  private prevShopPhase = false;
+  private prevShopPhase    = false;
+  private weatherCooldown  = 45000;
+  private weatherRemaining = 0;
+  private sunEnergyTimer   = 0;
+  private readonly WEATHER_TYPES: WeatherType[] = ["sol", "tempestade", "geada"];
 
   constructor() {
     super("PlantsVsBugsScene");
@@ -138,7 +142,9 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
     // Wave complete: all bugs gone and tower still alive
     if (this.allBugsSpawned && this.bugs.length === 0 && !this.waitingNextWave) {
-      this.waitingNextWave = true;
+      this.waitingNextWave  = true;
+      this.weatherRemaining = 0;
+      pvbSetWeather(null);
       const currentWave = $pvbGame.get().wave;
       if (currentWave >= MAX_WAVES) {
         playWin();
@@ -149,6 +155,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
         pvbOpenShop(pvbRandomOffers());
       }
     }
+
+    this.tickWeather(delta);
   }
 
   private showFloatingScore(x: number, y: number, points: number) {
@@ -168,6 +176,65 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       ease: "Power1",
       onComplete: () => text.destroy(),
     });
+  }
+
+  private tickWeather(delta: number) {
+    const state = $pvbGame.get();
+    if (state.shopPhase) return;
+
+    if (state.weather) {
+      this.weatherRemaining -= delta;
+      if (state.weather === "sol") {
+        this.sunEnergyTimer -= delta;
+        if (this.sunEnergyTimer <= 0) {
+          this.sunEnergyTimer += 3000;
+          pvbAddEnergy(15);
+        }
+      }
+      if (this.weatherRemaining <= 0) {
+        if (state.weather === "tempestade") {
+          this.bugs.forEach(b => { if (b.active) b.weatherMult = 1; });
+        }
+        pvbSetWeather(null);
+        this.weatherCooldown = Phaser.Math.Between(60000, 90000);
+      }
+    } else {
+      this.weatherCooldown -= delta;
+      if (this.weatherCooldown <= 0) this.startWeatherEvent();
+    }
+  }
+
+  private startWeatherEvent() {
+    const duration = Phaser.Math.Between(20000, 30000);
+    const type     = this.WEATHER_TYPES[Phaser.Math.Between(0, this.WEATHER_TYPES.length - 1)];
+    this.weatherRemaining = duration;
+
+    if (type === "sol") {
+      this.sunEnergyTimer = 3000;
+    } else if (type === "tempestade") {
+      this.bugs.forEach(b => { if (b.active) b.weatherMult = 1.3; });
+    } else {
+      this.bugs.forEach(b => { if (b.active) b.applyEffect(0.5, duration); });
+    }
+
+    pvbSetWeather(type);
+    this.showWeatherBanner(type);
+    playWeatherStart(type);
+  }
+
+  private showWeatherBanner(type: WeatherType) {
+    const labels: Record<WeatherType, string> = {
+      sol:        "☀️ Sol Forte!",
+      tempestade: "🌪️ Tempestade!",
+      geada:      "❄️ Geada!",
+    };
+    const text = this.add
+      .text(this.scale.width / 2, this.scale.height / 3, labels[type], {
+        fontSize: "36px", color: "#ffffff",
+        fontFamily: "monospace", stroke: "#000000", strokeThickness: 5,
+      })
+      .setOrigin(0.5).setDepth(50).setScrollFactor(0);
+    this.time.delayedCall(2000, () => { if (text.active) text.destroy(); });
   }
 
   private showWaveAnnouncement(wave: number) {
@@ -214,11 +281,15 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       startY,
     );
     this.bugs.push(bug);
+    const weather = $pvbGame.get().weather;
+    if (weather === "tempestade") bug.weatherMult = 1.3;
+    else if (weather === "geada") bug.applyEffect(0.5, this.weatherRemaining);
   }
 
   private startWave(wave: number) {
-    this.allBugsSpawned = false;
+    this.allBugsSpawned  = false;
     this.waitingNextWave = false;
+    this.weatherCooldown = Phaser.Math.Between(30000, 45000);
 
     this.showWaveAnnouncement(wave);
     playWaveStart(wave);

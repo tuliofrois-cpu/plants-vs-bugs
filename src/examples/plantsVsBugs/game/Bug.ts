@@ -38,6 +38,7 @@ export class Bug extends Phaser.GameObjects.Rectangle {
   private readonly hpBarBg: Phaser.GameObjects.Rectangle;
   private readonly hpBar:   Phaser.GameObjects.Rectangle;
   private readonly label:   Phaser.GameObjects.Text;
+  public  weatherMult = 1;
   private slowFactor  = 1;
   private slowMs      = 0;
   private burnMs      = 0;
@@ -205,7 +206,7 @@ export class Bug extends Phaser.GameObjects.Rectangle {
     const dx = target.x - this.x;
     const dy = target.y - this.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    const move = this.config.speed * this.slowFactor * (delta / 1000);
+    const move = this.config.speed * this.slowFactor * this.weatherMult * (delta / 1000);
 
     if (dist <= move) {
       this.x = target.x;

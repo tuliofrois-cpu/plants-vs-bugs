@@ -86,6 +86,20 @@ export function playWin() {
   tone(hz(12), now + 0.36, 0.35, 0.30, "sine");
 }
 
+export function playWeatherStart(type: "sol" | "tempestade" | "geada") {
+  const now = ctx().currentTime;
+  if (type === "sol") {
+    tone(hz(7),  now,        0.10, 0.20, "sine");
+    tone(hz(12), now + 0.10, 0.15, 0.22, "sine");
+  } else if (type === "tempestade") {
+    noise(now, 0.25, 0.22);
+    tone(60, now, 0.25, 0.18, "sawtooth", 90);
+  } else {
+    tone(hz(12), now,        0.12, 0.18, "sine", hz(0));
+    tone(hz(7),  now + 0.12, 0.12, 0.16, "sine", hz(-3));
+  }
+}
+
 export function playGameOver() {
   const now = ctx().currentTime;
   tone(hz(12), now,        0.18, 0.28, "sine");
