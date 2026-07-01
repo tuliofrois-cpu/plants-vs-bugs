@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import Phaser from "phaser";
 import { useStore } from "@nanostores/react";
 import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbCloseShop, pvbOpenShop, pvbRandomOffers, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, $waveTimer, pvbCloseShop, pvbOpenShop, pvbRandomOffers, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
 import { BUG_CONFIGS } from "./game/Bug";
 import { PLANT_CONFIGS, getScaledCost } from "./game/Plant";
 import { submitScore } from "../../lib/portal/api";
@@ -24,9 +24,9 @@ function SubmitStatusLine({ status }: { status: SubmitStatus }) {
 }
 const BUG_TYPES:   BugType[]   = ["formiga", "besouro", "mosquito", "lagarta"];
 const WEATHER_DISPLAY = {
-  sol:        { icon: "☀️", label: "Sol Forte  +15⚡/3s",   cls: "bg-yellow-900/80 text-yellow-200 border-yellow-500/60" },
-  tempestade: { icon: "🌪️", label: "Tempestade +30% vel",  cls: "bg-gray-800/90  text-gray-100   border-gray-400/60"   },
-  geada:      { icon: "❄️", label: "Geada      -50% vel",  cls: "bg-blue-900/80  text-blue-200   border-blue-500/60"   },
+  sol:        { icon: "☀️", label: "Sol Forte — Girassol +10%", cls: "bg-yellow-900/80 text-yellow-200 border-yellow-500/60" },
+  tempestade: { icon: "🌪️", label: "Tempestade — bugs +30% vel", cls: "bg-gray-800/90 text-gray-100 border-gray-400/60"     },
+  geada:      { icon: "❄️", label: "Geada — bugs -50% vel",      cls: "bg-blue-900/80 text-blue-200 border-blue-500/60"      },
 } as const;
 const HS_KEY = "pvb_highscore";
 
@@ -43,6 +43,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
 
   const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score, shopPhase, shopOffers, plantsInField, weather } = useStore($pvbGame);
   const selectedPlant = useStore($selectedPlant);
+  const waveTimer     = useStore($waveTimer);
 
   // Save highscore and submit to API when game ends
   useEffect(() => {
@@ -140,8 +141,15 @@ export const PlantsVsBugsGamePage: React.FC = () => {
             ))}
           </div>
         </div>
-        {/* Wave */}
-        <div className="text-xs text-white/80">Wave <span className="text-white font-bold">{wave}</span> / 5</div>
+        {/* Wave + cronômetro */}
+        <div className="text-xs text-white/80 flex items-center gap-2">
+          <span>Wave <span className="text-white font-bold">{wave}</span> / 5</span>
+          {!shopPhase && !gameOver && !gameWon && (
+            <span className="text-white/50">
+              ⏱ {Math.floor(waveTimer / 60)}:{String(waveTimer % 60).padStart(2, "0")}
+            </span>
+          )}
+        </div>
         {/* Energia */}
         <div className="flex items-center gap-1.5">
           <span className="text-yellow-400 text-xs">⚡</span>

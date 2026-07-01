@@ -78,9 +78,11 @@ export class Plant extends Phaser.GameObjects.Rectangle {
       this.energyTimer += delta;
       if (this.energyTimer >= SUNFLOWER_INTERVAL) {
         this.energyTimer -= SUNFLOWER_INTERVAL;
-        pvbAddEnergy(SUNFLOWER_ENERGY);
-        this.showFloating(`+${SUNFLOWER_ENERGY} ⚡`);
-        this.flash(0xffffff);
+        const isSol  = $pvbGame.get().weather === "sol";
+        const amount = isSol ? Math.round(SUNFLOWER_ENERGY * 1.1) : SUNFLOWER_ENERGY;
+        pvbAddEnergy(amount);
+        this.showFloating(`+${amount} ⚡${isSol ? "☀️" : ""}`);
+        this.flash(isSol ? 0xffff44 : 0xffffff);
       }
       return;
     }
