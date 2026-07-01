@@ -1,6 +1,6 @@
 import { atom } from "nanostores";
 
-export type PlantType = "cactus" | "mushroom" | "sunflower";
+export type PlantType = "cactus" | "mushroom" | "sunflower" | "pimenta" | "trepadeira";
 export type BugType   = "formiga" | "besouro" | "mosquito" | "lagarta";
 
 export const $selectedPlant = atom<PlantType>("cactus");
@@ -77,6 +77,13 @@ export function pvbOpenShop(offers: PlantType[]) {
 export function pvbCloseShop() {
   const s = $pvbGame.get();
   $pvbGame.set({ ...s, shopPhase: false });
+}
+
+export const ALL_PLANT_TYPES: PlantType[] = ["cactus", "mushroom", "sunflower", "pimenta", "trepadeira"];
+
+export function pvbRandomOffers(count = 3): PlantType[] {
+  const shuffled = [...ALL_PLANT_TYPES].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, count);
 }
 
 export function pvbResetGame() {

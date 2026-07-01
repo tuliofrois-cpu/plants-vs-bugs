@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import Phaser from "phaser";
 import { useStore } from "@nanostores/react";
 import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbCloseShop, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbCloseShop, pvbOpenShop, pvbRandomOffers, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
 import { BUG_CONFIGS } from "./game/Bug";
 import { PLANT_CONFIGS, getScaledCost } from "./game/Plant";
 import { submitScore } from "../../lib/portal/api";
@@ -58,10 +58,11 @@ export const PlantsVsBugsGamePage: React.FC = () => {
     submitScore({ token: jwt, score })
       .then(() => setSubmitStatus("sent"))
       .catch(() => setSubmitStatus("error"));
-  }, [gameOver, gameWon]);
+  }, [gameOver, gameWon, score, highscore]);
 
   const handleRestart = useCallback(() => {
     pvbResetGame();
+    pvbOpenShop(pvbRandomOffers()); // abre a loja antes do Phaser rebootar
     setSubmitStatus("idle");
     setGameKey((k) => k + 1);
   }, []);
@@ -69,6 +70,8 @@ export const PlantsVsBugsGamePage: React.FC = () => {
   const jumpToWave = useCallback((w: number) => {
     $devStartWave.set(w);
     pvbResetGame();
+    $pvbGame.set({ ...$pvbGame.get(), wave: w }); // define wave antes de abrir a loja
+    pvbOpenShop(pvbRandomOffers());
     setGameKey((k) => k + 1);
     setDevOpen(false);
   }, []);

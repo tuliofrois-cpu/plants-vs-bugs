@@ -3,7 +3,7 @@ import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
 import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS, getScaledCost } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbResetGame, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType } from "../lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType } from "../lib/plantsVsBugsStore";
 import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
@@ -39,7 +39,6 @@ interface SlotObject {
   occupied: boolean;
 }
 
-const ALL_PLANTS: PlantType[] = ["cactus", "mushroom", "sunflower"];
 
 export class PlantsVsBugsScene extends Phaser.Scene {
   private bugs: Bug[] = [];
@@ -58,8 +57,6 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   }
 
   create() {
-    pvbResetGame();
-
     const map = FLOOR_1_MAP;
     this.cameras.main.setBounds(0, 0, map.worldW, map.worldH);
 
@@ -76,10 +73,16 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.drawEntrance(map);
     this.drawTower(map);
 
-    const startWave = $devStartWave.get();
-    $pvbGame.set({ ...$pvbGame.get(), wave: startWave });
-    this.pendingWave = startWave;
-    pvbOpenShop(this.randomOffers());
+    if ($pvbGame.get().shopPhase) {
+      // Loja já aberta pelo React (restart/jumpToWave): usa o wave já definido no store
+      this.pendingWave = $pvbGame.get().wave;
+    } else {
+      // Primeira carga: usa devStartWave e abre a loja
+      const startWave = $devStartWave.get();
+      $pvbGame.set({ ...$pvbGame.get(), wave: startWave });
+      this.pendingWave = startWave;
+      pvbOpenShop(pvbRandomOffers());
+    }
 
     this.storeUnsub = $pvbGame.subscribe((state) => {
       if (state.gameOver) {
@@ -143,7 +146,7 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       } else {
         pvbNextWave();
         this.pendingWave = $pvbGame.get().wave;
-        pvbOpenShop(this.randomOffers());
+        pvbOpenShop(pvbRandomOffers());
       }
     }
   }
@@ -244,10 +247,6 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
   // ── Slot click ─────────────────────────────────────────────────────────
 
-  private randomOffers(): PlantType[] {
-    return [0, 1, 2].map(() => ALL_PLANTS[Math.floor(Math.random() * ALL_PLANTS.length)]);
-  }
-
   private onSlotClick(slot: SlotObject) {
     const state = $pvbGame.get();
     if (slot.occupied || state.gameOver || state.shopPhase) return;
@@ -333,8 +332,11 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       fill.on("pointerdown", () => this.onSlotClick(slot));
       fill.on("pointerover", () => {
         if (slot.occupied) return;
-        const cost = PLANT_CONFIGS[$selectedPlant.get()].cost;
-        const canAfford = $pvbGame.get().energy >= cost;
+        const state   = $pvbGame.get();
+        const cfg     = PLANT_CONFIGS[$selectedPlant.get()];
+        const inField = state.plantsInField[$selectedPlant.get()] ?? 0;
+        const cost    = getScaledCost(cfg, inField);
+        const canAfford = state.energy >= cost;
         fill.setFillStyle(canAfford ? C_SLOT_HOVER : C_SLOT_NO_ENERGY);
       });
       fill.on("pointerout", () => {

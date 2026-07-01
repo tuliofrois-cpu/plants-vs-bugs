@@ -29,6 +29,14 @@ export const PLANT_CONFIGS: Record<PlantType, PlantConfig> = {
     type: "sunflower", label: "Girassol", emoji: "🌻",
     color: 0xd4a017, range: 0, damage: 0, fireRate: 0, cost: 40,
   },
+  pimenta: {
+    type: "pimenta", label: "Pimenta", emoji: "🌶️",
+    color: 0xcc2200, range: 120, damage: 0, fireRate: 1.2, cost: 60,
+  },
+  trepadeira: {
+    type: "trepadeira", label: "Trepadeira", emoji: "🌿",
+    color: 0x2d5a1b, range: 110, damage: 0, fireRate: 1 / 3, cost: 65,
+  },
 };
 
 const SUNFLOWER_INTERVAL = 5000;
@@ -86,6 +94,28 @@ export class Plant extends Phaser.GameObjects.Rectangle {
       this.cooldown = 1000 / this.config.fireRate;
       targets.forEach(b => b.takeDamage(this.config.damage));
       this.flash(0xffff00);
+      return;
+    }
+
+    if (this.config.type === "trepadeira") {
+      const target = this.findNearest(bugs);
+      if (!target) return;
+      this.cooldown = 1000 / this.config.fireRate;
+      target.applyEffect(0, 2000);
+      this.flash(0x44ff44);
+      return;
+    }
+
+    if (this.config.type === "pimenta") {
+      const target = this.findNearest(bugs);
+      if (!target) return;
+      this.cooldown = 1000 / this.config.fireRate;
+      this.projectiles.push(
+        new Projectile(this.scene, this.x, this.y, target, this.config.damage, (bug) => {
+          bug.applyEffect(0.6, 10000); // slow 40% por 10s
+          bug.applyBurn(10000);        // queimadura: 1 dano a cada 3s por 10s
+        }),
+      );
       return;
     }
 

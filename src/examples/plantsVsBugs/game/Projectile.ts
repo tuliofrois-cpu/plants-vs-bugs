@@ -9,6 +9,7 @@ const HIT_DIST   = 10; // pixels — close enough counts as a hit
 export class Projectile extends Phaser.GameObjects.Rectangle {
   private readonly target: Bug;
   private readonly damage: number;
+  private readonly onHit?: (bug: Bug) => void;
 
   constructor(
     scene: Phaser.Scene,
@@ -16,6 +17,7 @@ export class Projectile extends Phaser.GameObjects.Rectangle {
     y: number,
     target: Bug,
     damage: number,
+    onHit?: (bug: Bug) => void,
   ) {
     super(scene, x, y, PROJ_SIZE, PROJ_SIZE, PROJ_COLOR);
     scene.add.existing(this);
@@ -23,6 +25,7 @@ export class Projectile extends Phaser.GameObjects.Rectangle {
 
     this.target = target;
     this.damage = damage;
+    this.onHit  = onHit;
   }
 
   update(delta: number) {
@@ -39,6 +42,7 @@ export class Projectile extends Phaser.GameObjects.Rectangle {
 
     if (dist <= HIT_DIST || dist <= move) {
       this.target.takeDamage(this.damage);
+      this.onHit?.(this.target);
       this.destroy();
     } else {
       this.x += (dx / dist) * move;
