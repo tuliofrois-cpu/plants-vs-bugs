@@ -163,16 +163,16 @@ function tc(col: string, row: number): MapWaypoint {
 // Primeiros 4 tiles (A2-D2) e últimos 5 tiles (I9-M9) = zonas sem slots.
 //
 //      A    B    C    D    E    F    G    H    I    J    K    L    M
-//  1   V    V    V    V    V    V    V   [S]   V    V    V    V    V
+//  1   V    V    V    V   [S]   V    V   [S]   V    V    V    V    V
 //  2  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  vvv   V
-//  3   V    V    V    V    V   [S]   V    V    V    V    V   vvv   V
-//  4   V    V    V    V    V    V    V    V    V    V   [S]  vvv  [S]
-//  5   V    V    V    V    V   [S]   V    V   [S]   V   [S]  vvv  [S]
+//  3   V    V    V    V    V   [S]   V    V    V   [S]  [S]  vvv   V
+//  4   V    V    V    V    V    V    V    V    V    V    V   vvv  [S]
+//  5   V    V    V    V    V    V   [S]   V    V    V   [S]  vvv   V
 //  6   V   <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  vvv   V
-//  7  [S]  vvv  [S]   V    V   [S]   V    V   [S]   V    V    V    V
-//  8  [S]  vvv  [S]   V    V    V   [S]   V    V    V    V    V    V
+//  7  [S]  vvv   V    V   [S]   V    V    V   [S]   V    V    V    V
+//  8   V   vvv  [S]  [S]   V    V    V   [S]   V    V    V    V    V
 //  9   V   >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>   V    V    V    V
-// 10   V    V    V    V    V    V   [S]   V    V    V    V    V    V
+// 10   V   [S]   V    V    V   [S]   V    V    V    V    V    V    V
 //
 // [INÍCIO] = margem esquerda (linha 2)   [BASE] = margem direita (linha 9)
 // [S] = slot  V = vazio  >>> / <<< / vvv = caminho (terra)
@@ -199,24 +199,27 @@ const WAYPOINTS: MapWaypoint[] = [
 ];
 
 const PLANT_SLOTS: MapWaypoint[] = [
-  // Linha 1 — acima da linha 2 (zona central, fora dos 4 tiles iniciais sem slot)
-  tc("H", 1),
-  // Linha 3 — abaixo da linha 2
-  tc("F", 3),
-  // Col K e col M — flanqueiam col L nos DOIS lados (linhas 4-5)
-  tc("K", 4), tc("M", 4),   // ambos os lados de L4
-  tc("K", 5), tc("M", 5),   // ambos os lados de L5  (K5 cobre também canto K6)
-  // Linha 5 — acima da linha 6
-  tc("F", 5), tc("I", 5),
-  // Linha 7 — abaixo da linha 6
-  tc("F", 7), tc("I", 7),
-  // Col A e col C — flanqueiam col B nos DOIS lados (linhas 7-8)
-  tc("A", 7), tc("C", 7),   // ambos os lados de B7  (col A = borda, agora livre!)
-  tc("A", 8), tc("C", 8),   // ambos os lados de B8  (C8 cobre também canto C9)
-  // Linha 8 — acima da linha 9 (fora dos 5 tiles finais sem slot)
-  tc("G", 8),
-  // Linha 10 — abaixo da linha 9
-  tc("G", 10),
+  // Linha 2 (→) — alternando acima↑/abaixo↓ por coluna (sem slots nos 4 tiles iniciais A-D)
+  tc("E", 1),  // ↑ acima E2
+  tc("F", 3),  // ↓ abaixo F2  ← alterna
+  tc("H", 1),  // ↑ acima H2   ← alterna
+  tc("J", 3),  // ↓ abaixo J2  ← alterna
+  // Col L (↓) — alternando esq←/dir→ por linha
+  tc("K", 3),  // ← esq de L3  (K3 cobre canto K2↔L3)
+  tc("M", 4),  // → dir de L4  ← alterna
+  tc("K", 5),  // ← esq de L5  ← alterna  (K5 cobre também canto K6↔L5)
+  // Linha 6 (←) — alternando acima↑/abaixo↓ seguindo o K5 já acima de K6
+  tc("I", 7),  // ↓ abaixo I6  ← alterna de K5↑
+  tc("G", 5),  // ↑ acima G6   ← alterna
+  tc("E", 7),  // ↓ abaixo E6  ← alterna
+  // Col B (↓) — alternando esq←/dir→ por linha
+  tc("A", 7),  // ← esq de B7  (col A = borda, liberada pois caminho em B)
+  tc("C", 8),  // → dir de B8  ← alterna
+  // Linha 9 (→) — alternando abaixo↓/acima↑ (sem slots nos 5 tiles finais I-M)
+  tc("B", 10), // ↓ abaixo B9  (canto col B ↔ linha 9)
+  tc("D", 8),  // ↑ acima D9   ← alterna
+  tc("F", 10), // ↓ abaixo F9  ← alterna
+  tc("H", 8),  // ↑ acima H9   ← alterna
 ];
 
 export const FLOOR_1_MAP: MapLayout = {
