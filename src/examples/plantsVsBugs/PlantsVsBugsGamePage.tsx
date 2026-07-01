@@ -3,7 +3,7 @@ import Phaser from "phaser";
 import { useStore } from "@nanostores/react";
 import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
 import {
-  $devBugFilter, $devStartWave, $hoveredSlotPlant, $nextWeatherEvent,
+  $devBugFilter, $devMode, $devStartWave, $hoveredSlotPlant, $nextWeatherEvent,
   $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS,
   pvbCloseShop, pvbOpenShop, pvbRandomOffers, pvbResetGame, pvbToggleSellMode,
   type BugType, type PlantType,
@@ -39,12 +39,12 @@ function SubmitStatusLine({ status }: { status: SubmitStatus }) {
 export const PlantsVsBugsGamePage: React.FC = () => {
   const hostRef = useRef<HTMLDivElement>(null);
   const [gameKey, setGameKey]           = useState(0);
-  const [devOpen, setDevOpen]           = useState(false);
   const [submitStatus, setSubmitStatus] = useState<SubmitStatus>("idle");
   const [highscore, setHighscore]       = useState(() => Number(localStorage.getItem(HS_KEY) ?? 0));
   const [newRecord, setNewRecord]       = useState(false);
 
   const devBugFilter = useStore($devBugFilter);
+  const devMode      = useStore($devMode);
   const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score, shopPhase, shopOffers, plantsInField, weather, sellMode } = useStore($pvbGame);
   const selectedPlant     = useStore($selectedPlant);
   const waveTimer         = useStore($waveTimer);
@@ -83,7 +83,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
     $pvbGame.set({ ...$pvbGame.get(), wave: w });
     pvbOpenShop(pvbRandomOffers());
     setGameKey((k) => k + 1);
-    setDevOpen(false);
+    $devMode.set(false);
   }, []);
 
   useEffect(() => {
@@ -192,12 +192,17 @@ export const PlantsVsBugsGamePage: React.FC = () => {
         {/* DEV button */}
         <div className="relative">
           <button
-            onClick={() => setDevOpen((o) => !o)}
-            className="px-2 py-0.5 bg-yellow-500/70 hover:bg-yellow-400 text-black font-mono text-xs rounded font-bold"
+            onClick={() => $devMode.set(!devMode)}
+            className={[
+              "px-2 py-0.5 font-mono text-xs rounded font-bold transition-colors",
+              devMode
+                ? "bg-yellow-400 text-black"
+                : "bg-yellow-500/70 hover:bg-yellow-400 text-black",
+            ].join(" ")}
           >
             DEV
           </button>
-          {devOpen && (
+          {devMode && (
             <div className="absolute right-0 top-8 bg-black/95 border border-yellow-500/60 rounded p-2 flex flex-col gap-2 w-56 z-50">
               <div>
                 <p className="text-yellow-400 font-mono text-xs mb-1">Pular para wave:</p>
@@ -213,6 +218,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
                           : "border-gray-600 bg-gray-800 text-white hover:border-yellow-500",
                       ].join(" ")}
                     >{w}</button>
+
                   ))}
                 </div>
               </div>
@@ -255,6 +261,7 @@ export const PlantsVsBugsGamePage: React.FC = () => {
                   onClick={() => { localStorage.removeItem(HS_KEY); setHighscore(0); }}
                   className="mt-1 text-xs font-mono text-gray-400 hover:text-red-400 transition-colors"
                 >Zerar recorde</button>
+
               </div>
             </div>
           )}

@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import type { Bug } from "./Bug";
 import { Projectile } from "./Projectile";
 import { $pvbGame, pvbAddEnergy, type PlantType } from "../lib/plantsVsBugsStore";
+import { FLOOR_1_MAP, computeCoveredTileIndices, nearestPathTileIdx } from "./maps/floor1";
 
 const PLANT_SIZE = 44;
 
@@ -62,6 +63,7 @@ export class Plant extends Phaser.GameObjects.Rectangle {
   private readonly config: PlantConfig;
   private readonly projectiles: Projectile[];
   private readonly emojiText: Phaser.GameObjects.Text;
+  private readonly coveredTileIndices: Set<number>;
   private cooldown    = 0;
   private energyTimer = 0;
 
@@ -75,10 +77,13 @@ export class Plant extends Phaser.GameObjects.Rectangle {
     super(scene, x, y, PLANT_SIZE, PLANT_SIZE, config.color);
     scene.add.existing(this);
     this.setDepth(5);
-    this.type        = config.type;
-    this.config      = config;
-    this.projectiles = projectiles;
-    this.emojiText   = scene.add.text(x, y, config.emoji, { fontSize: "22px" }).setOrigin(0.5).setDepth(6);
+    this.type               = config.type;
+    this.config             = config;
+    this.projectiles        = projectiles;
+    this.emojiText          = scene.add.text(x, y, config.emoji, { fontSize: "22px" }).setOrigin(0.5).setDepth(6);
+    this.coveredTileIndices = new Set(
+      computeCoveredTileIndices(x, y, config.rangeTiles, FLOOR_1_MAP.pathTiles),
+    );
   }
 
   update(delta: number, bugs: Bug[]) {
@@ -100,7 +105,8 @@ export class Plant extends Phaser.GameObjects.Rectangle {
     if (this.cooldown > 0) return;
 
     if (this.config.type === "mushroom") {
-      const targets = bugs.filter(b => b.active && this.dist(b) < this.config.range);
+      const pts = FLOOR_1_MAP.pathTiles;
+      const targets = bugs.filter(b => b.active && this.coveredTileIndices.has(nearestPathTileIdx(b.x, b.y, pts)));
       if (targets.length === 0) return;
       this.cooldown = 1000 / this.config.fireRate;
       targets.forEach(b => b.takeDamage(this.config.damage));
@@ -146,10 +152,12 @@ export class Plant extends Phaser.GameObjects.Rectangle {
   }
 
   private findNearest(bugs: Bug[]): Bug | null {
+    const pts = FLOOR_1_MAP.pathTiles;
     let nearest: Bug | null = null;
-    let minDist = this.config.range;
+    let minDist = Infinity;
     for (const bug of bugs) {
       if (!bug.active) continue;
+      if (!this.coveredTileIndices.has(nearestPathTileIdx(bug.x, bug.y, pts))) continue;
       const d = this.dist(bug);
       if (d < minDist) { minDist = d; nearest = bug; }
     }

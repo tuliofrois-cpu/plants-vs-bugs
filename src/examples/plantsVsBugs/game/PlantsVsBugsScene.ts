@@ -1,9 +1,9 @@
 import Phaser from "phaser";
-import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
+import { FLOOR_1_MAP, GRID_COLS, computeCoveredTileIndices, type MapLayout } from "./maps/floor1";
 import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS, getScaledCost } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devBugFilter, $devStartWave, $hoveredSlotPlant, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSellPlant, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
+import { $devBugFilter, $devMode, $devStartWave, $hoveredSlotPlant, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbAddEnergy, pvbAddScore, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSellPlant, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
 import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWeatherStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
@@ -46,6 +46,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   private projectiles: Projectile[] = [];
   private slotObjects: SlotObject[] = [];
   private rangeGfx?: Phaser.GameObjects.Graphics;
+  private coordObjects: Phaser.GameObjects.GameObject[] = [];
+  private devUnsub?: () => void;
   private spawnTimer?: Phaser.Time.TimerEvent;
   private storeUnsub?: () => void;
   private allBugsSpawned  = false;
@@ -103,8 +105,11 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       this.prevShopPhase = state.shopPhase;
     });
 
+    this.devUnsub = $devMode.subscribe((on) => this.drawCoordinates(on));
+
     this.events.once("shutdown", () => {
       this.storeUnsub?.();
+      this.devUnsub?.();
     });
   }
 
@@ -315,19 +320,18 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   private showRangeHighlight(slotX: number, slotY: number) {
     if (!this.rangeGfx) return;
     this.rangeGfx.clear();
-    const type = $selectedPlant.get();
-    const rangePixels = PLANT_CONFIGS[type].range;
-    if (rangePixels === 0) return;
-    const ts = FLOOR_1_MAP.tileSize;
+    const type   = $selectedPlant.get();
+    const config = PLANT_CONFIGS[type];
+    if (config.rangeTiles === 0) return;
+    const pathTiles     = FLOOR_1_MAP.pathTiles;
+    const coveredIdx    = computeCoveredTileIndices(slotX, slotY, config.rangeTiles, pathTiles);
+    const ts            = FLOOR_1_MAP.tileSize;
     this.rangeGfx.fillStyle(0xffdd00, 0.3);
     this.rangeGfx.lineStyle(1, 0xffdd00, 0.7);
-    for (const tile of FLOOR_1_MAP.pathTiles) {
-      const dx = tile.x - slotX;
-      const dy = tile.y - slotY;
-      if (Math.sqrt(dx * dx + dy * dy) <= rangePixels) {
-        this.rangeGfx.fillRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
-        this.rangeGfx.strokeRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
-      }
+    for (const idx of coveredIdx) {
+      const tile = pathTiles[idx];
+      this.rangeGfx.fillRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
+      this.rangeGfx.strokeRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
     }
   }
 
@@ -403,7 +407,13 @@ export class PlantsVsBugsScene extends Phaser.Scene {
           $hoveredSlotPlant.set(slot.plantType ?? null);
           return;
         }
-        if (state.gameOver || state.shopPhase) return;
+        if (state.gameOver) return;
+        if (state.shopPhase) {
+          // Preview range so the player can plan placement before starting the wave
+          fill.setFillStyle(C_SLOT_HOVER);
+          this.showRangeHighlight(slot.worldX, slot.worldY);
+          return;
+        }
         const cfg     = PLANT_CONFIGS[$selectedPlant.get()];
         const inField = state.plantsInField[$selectedPlant.get()] ?? 0;
         const cost    = getScaledCost(cfg, inField);
@@ -439,6 +449,52 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     this.add.rectangle(x, y, 60, 60, C_TOWER).setDepth(4);
     this.add.text(x, y, "TORRE", { ...FONT, fontSize: "13px", fontStyle: "bold" })
       .setOrigin(0.5).setDepth(4);
+  }
+
+  // ── Coordinate grid (DEV mode only) ────────────────────────────────────
+
+  private drawCoordinates(show: boolean) {
+    this.coordObjects.forEach(o => (o as Phaser.GameObjects.GameObject).destroy());
+    this.coordObjects = [];
+    if (!show) return;
+
+    const { tileSize: ts, gridOffsetX: ox, gridOffsetY: oy, cols, rows } = FLOOR_1_MAP;
+
+    // Column letters (A–M) in the top margin
+    for (let c = 0; c < cols; c++) {
+      const x = ox + c * ts + ts / 2;
+      this.coordObjects.push(
+        this.add.text(x, oy / 2, GRID_COLS[c], {
+          fontSize: "12px", color: "#ffff00",
+          fontFamily: "monospace", stroke: "#000000", strokeThickness: 2,
+        }).setOrigin(0.5).setDepth(60),
+      );
+    }
+
+    // Row numbers (1–10) in the left margin
+    for (let r = 0; r < rows; r++) {
+      const y = oy + r * ts + ts / 2;
+      this.coordObjects.push(
+        this.add.text(ox / 2, y, String(r + 1), {
+          fontSize: "12px", color: "#ffff00",
+          fontFamily: "monospace", stroke: "#000000", strokeThickness: 2,
+        }).setOrigin(0.5).setDepth(60),
+      );
+    }
+
+    // Tiny "A1"-style label in top-left corner of every tile
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        const x = ox + c * ts + 3;
+        const y = oy + r * ts + 3;
+        this.coordObjects.push(
+          this.add.text(x, y, `${GRID_COLS[c]}${r + 1}`, {
+            fontSize: "7px", color: "#ffff44",
+            fontFamily: "monospace",
+          }).setOrigin(0, 0).setDepth(60).setAlpha(0.55),
+        );
+      }
+    }
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────

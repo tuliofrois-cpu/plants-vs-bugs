@@ -11,6 +11,7 @@ export const $waveTimer          = atom(0);
 export const $weatherRemainingS  = atom(0);
 export const $nextWeatherEvent   = atom<{ type: WeatherType; inSeconds: number } | null>(null);
 export const $hoveredSlotPlant   = atom<PlantType | null>(null);
+export const $devMode            = atom(false);
 
 export interface PvbGameState {
   towerHp: number;
