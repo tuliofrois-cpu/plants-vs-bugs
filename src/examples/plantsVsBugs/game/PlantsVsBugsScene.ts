@@ -342,16 +342,26 @@ export class PlantsVsBugsScene extends Phaser.Scene {
   // ── Map drawing ─────────────────────────────────────────────────────────
 
   private drawPath(map: MapLayout) {
-    const ts = map.tileSize;
-    const g  = this.add.graphics().setDepth(0);
+    const ts    = map.tileSize;
+    const g     = this.add.graphics().setDepth(0);
+    const first = map.pathTiles[0];
+    const last  = map.pathTiles[map.pathTiles.length - 1];
 
-    // Fill tiles
     g.fillStyle(C_PATH, 1);
+
+    // Extension strips: connect SPAWN and TORRE visuals to the grid path
+    // Left strip: canvas left edge → first grid tile (row 3, outside grid)
+    g.fillRect(0, first.y - ts / 2, first.x - ts / 2, ts);
+    // Right strip: last grid tile → canvas right edge (row 9, outside grid)
+    const lastRight = last.x + ts / 2;
+    g.fillRect(lastRight, last.y - ts / 2, map.worldW - lastRight, ts);
+
+    // Fill grid path tiles
     for (const tile of map.pathTiles) {
       g.fillRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);
     }
 
-    // Grid lines
+    // Grid lines on path tiles
     g.lineStyle(1, C_PATH_GRID, 0.4);
     for (const tile of map.pathTiles) {
       g.strokeRect(tile.x - ts / 2, tile.y - ts / 2, ts, ts);

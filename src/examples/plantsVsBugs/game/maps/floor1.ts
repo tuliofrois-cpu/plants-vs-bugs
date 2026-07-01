@@ -124,7 +124,8 @@ function computePathTiles(
 // ── Map definition ──────────────────────────────────────────────────────────
 
 const TS  = 60;   // tile size in world pixels
-const OX  = 30;   // left margin (space for row-number labels)
+const OX  = 80;   // left margin: row-number labels + room for SPAWN indicator
+const OXR = 80;   // right margin: room for TORRE indicator
 const OY  = 30;   // top margin (space for column-letter labels)
 
 // Helper: tile center by letter (A-M) + row (1-10, 1-indexed display)
@@ -177,8 +178,8 @@ const PLANT_SLOTS: MapWaypoint[] = [
 ];
 
 export const FLOOR_1_MAP: MapLayout = {
-  worldW: OX + 13 * TS,  // 30 + 780 = 810
-  worldH: OY + 10 * TS,  // 30 + 600 = 630
+  worldW: OX + 13 * TS + OXR,  // 80 + 780 + 80 = 940
+  worldH: OY + 10 * TS,         // 30 + 600      = 630
   tileSize: TS,
   cols: 13,
   rows: 10,
@@ -186,8 +187,10 @@ export const FLOOR_1_MAP: MapLayout = {
   gridOffsetY: OY,
   slotSize: 46,
 
-  entrance: { x: OX, y: OY + 2 * TS + TS / 2 },  // left edge, row 3 center
-  tower: tc("M", 9),
+  // Visual indicators — outside the 13×10 grid, in the left/right margins.
+  // Gameplay: bugs spawn at waypoints[0] (A3) and reach the tower at waypoints[last] (M9).
+  entrance: { x: OX / 2,                y: OY + 2 * TS + TS / 2 }, // center of left margin, row 3
+  tower:    { x: OX + 13 * TS + OXR / 2, y: OY + 8 * TS + TS / 2 }, // center of right margin, row 9
 
   waypoints: WAYPOINTS,
   pathTiles: computePathTiles(WAYPOINTS, TS, OX, OY),
