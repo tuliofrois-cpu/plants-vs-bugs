@@ -112,10 +112,12 @@ export class Plant extends Phaser.GameObjects.Rectangle {
       const target = this.findNearest(bugs);
       if (!target) return;
       this.cooldown = 1000 / this.config.fireRate;
+      // Geada: +50% no slow → fator 0.4 (60% slow) em vez de 0.6 (40% slow)
+      const slowFactor = $pvbGame.get().weather === "geada" ? 0.4 : 0.6;
       this.projectiles.push(
         new Projectile(this.scene, this.x, this.y, target, this.config.damage, (bug) => {
-          bug.applyEffect(0.6, 10000); // slow 40% por 10s
-          bug.applyBurn(10000);        // queimadura: 1 dano a cada 3s por 10s
+          bug.applyEffect(slowFactor, 10000);
+          bug.applyBurn(10000);
         }),
       );
       return;

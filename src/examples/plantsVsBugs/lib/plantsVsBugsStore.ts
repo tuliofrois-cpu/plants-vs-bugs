@@ -7,7 +7,9 @@ export type WeatherType = "sol" | "tempestade" | "geada";
 export const $selectedPlant = atom<PlantType>("cactus");
 export const $devStartWave  = atom(1);
 export const $devBugFilter  = atom<BugType | null>(null);
-export const $waveTimer     = atom(0); // segundos decorridos na wave atual
+export const $waveTimer          = atom(0);    // segundos decorridos na wave atual
+export const $weatherRemainingS  = atom(0);    // segundos restantes no evento ativo
+export const $nextWeatherEvent   = atom<{ type: WeatherType; inSeconds: number } | null>(null);
 
 export interface PvbGameState {
   towerHp: number;

@@ -3,7 +3,7 @@ import { FLOOR_1_MAP, type MapLayout } from "./maps/floor1";
 import { Bug, BUG_CONFIGS, type BugConfig } from "./Bug";
 import { Plant, PLANT_CONFIGS, getScaledCost } from "./Plant";
 import { Projectile } from "./Projectile";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, $waveTimer, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbAddEnergy, pvbAddScore, pvbCloseShop, pvbDamageTower, pvbNextWave, pvbOpenShop, pvbPlantPlaced, pvbRandomOffers, pvbSetWeather, pvbSpendEnergy, pvbWinGame, type BugType, type PlantType, type WeatherType } from "../lib/plantsVsBugsStore";
 import { playBugDeath, playGameOver, playPlantPlaced, playTowerDamage, playWaveStart, playWeatherStart, playWin } from "../lib/pvbAudio";
 
 // Visual palette
@@ -145,6 +145,8 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       this.weatherRemaining = 0;
       this.waveEvents       = [];
       pvbSetWeather(null);
+      $weatherRemainingS.set(0);
+      $nextWeatherEvent.set(null);
       const currentWave = $pvbGame.get().wave;
       if (currentWave >= MAX_WAVES) {
         playWin();
@@ -182,7 +184,7 @@ export class PlantsVsBugsScene extends Phaser.Scene {
     const state = $pvbGame.get();
     if (state.shopPhase) return;
 
-    // Atualiza cronômetro
+    // Cronômetro da wave
     this.waveElapsedMs += delta;
     const elapsedSec = Math.floor(this.waveElapsedMs / 1000);
     if (elapsedSec !== $waveTimer.get()) $waveTimer.set(elapsedSec);
@@ -205,6 +207,21 @@ export class PlantsVsBugsScene extends Phaser.Scene {
         pvbSetWeather(null);
       }
     }
+
+    // Atualiza atoms de display (só muda quando o valor em segundos muda)
+    const remS = state.weather ? Math.max(0, Math.ceil(this.weatherRemaining / 1000)) : 0;
+    if (remS !== $weatherRemainingS.get()) $weatherRemainingS.set(remS);
+
+    const nextEv = this.waveEvents.length > 0
+      ? this.waveEvents.reduce((a, b) => a.startAt < b.startAt ? a : b)
+      : null;
+    const nextInS = nextEv ? Math.max(0, Math.ceil((nextEv.startAt - this.waveElapsedMs) / 1000)) : null;
+    const curNext = $nextWeatherEvent.get();
+    if (nextInS === null) {
+      if (curNext !== null) $nextWeatherEvent.set(null);
+    } else if (!curNext || curNext.type !== nextEv!.type || curNext.inSeconds !== nextInS) {
+      $nextWeatherEvent.set({ type: nextEv!.type, inSeconds: nextInS });
+    }
   }
 
   private startWeatherEvent(type: WeatherType) {
@@ -213,10 +230,9 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
     if (type === "tempestade") {
       this.bugs.forEach(b => { if (b.active) b.weatherMult = 1.3; });
-    } else if (type === "geada") {
-      this.bugs.forEach(b => { if (b.active) b.applyEffect(0.5, duration); });
     }
-    // "sol" afeta apenas a planta Girassol — tratado em Plant.ts
+    // "sol"   → buff no Girassol, tratado em Plant.ts
+    // "geada" → buff na Pimenta (slow +50%), tratado em Plant.ts
 
     pvbSetWeather(type);
     this.showWeatherBanner(type);
@@ -282,10 +298,9 @@ export class PlantsVsBugsScene extends Phaser.Scene {
       startY,
     );
     this.bugs.push(bug);
-    // Aplica efeito climático ativo a bugs recém-spawnados (sol não afeta bugs)
-    const w = $pvbGame.get().weather;
-    if (w === "tempestade") bug.weatherMult = 1.3;
-    else if (w === "geada") bug.applyEffect(0.5, this.weatherRemaining);
+    // Aplica efeito climático ativo a bugs recém-spawnados
+    // (sol e geada afetam apenas plantas — só tempestade afeta bugs)
+    if ($pvbGame.get().weather === "tempestade") bug.weatherMult = 1.3;
   }
 
   private startWave(wave: number) {

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import Phaser from "phaser";
 import { useStore } from "@nanostores/react";
 import { PlantsVsBugsScene } from "./game/PlantsVsBugsScene";
-import { $devBugFilter, $devStartWave, $pvbGame, $selectedPlant, $waveTimer, pvbCloseShop, pvbOpenShop, pvbRandomOffers, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
+import { $devBugFilter, $devStartWave, $nextWeatherEvent, $pvbGame, $selectedPlant, $waveTimer, $weatherRemainingS, pvbCloseShop, pvbOpenShop, pvbRandomOffers, pvbResetGame, type BugType, type PlantType } from "./lib/plantsVsBugsStore";
 import { BUG_CONFIGS } from "./game/Bug";
 import { PLANT_CONFIGS, getScaledCost } from "./game/Plant";
 import { submitScore } from "../../lib/portal/api";
@@ -24,9 +24,9 @@ function SubmitStatusLine({ status }: { status: SubmitStatus }) {
 }
 const BUG_TYPES:   BugType[]   = ["formiga", "besouro", "mosquito", "lagarta"];
 const WEATHER_DISPLAY = {
-  sol:        { icon: "☀️", label: "Sol Forte — Girassol +10%", cls: "bg-yellow-900/80 text-yellow-200 border-yellow-500/60" },
-  tempestade: { icon: "🌪️", label: "Tempestade — bugs +30% vel", cls: "bg-gray-800/90 text-gray-100 border-gray-400/60"     },
-  geada:      { icon: "❄️", label: "Geada — bugs -50% vel",      cls: "bg-blue-900/80 text-blue-200 border-blue-500/60"      },
+  sol:        { icon: "☀️", label: "Sol Forte — Girassol +10%",    cls: "bg-yellow-900/80 text-yellow-200 border-yellow-500/60" },
+  tempestade: { icon: "🌪️", label: "Tempestade — bugs +30% vel",  cls: "bg-gray-800/90  text-gray-100   border-gray-400/60"   },
+  geada:      { icon: "❄️", label: "Geada — Pimenta slow +50%",   cls: "bg-blue-900/80  text-blue-200   border-blue-500/60"   },
 } as const;
 const HS_KEY = "pvb_highscore";
 
@@ -43,7 +43,9 @@ export const PlantsVsBugsGamePage: React.FC = () => {
 
   const { towerHp, maxTowerHp, gameOver, gameWon, wave, energy, score, shopPhase, shopOffers, plantsInField, weather } = useStore($pvbGame);
   const selectedPlant = useStore($selectedPlant);
-  const waveTimer     = useStore($waveTimer);
+  const waveTimer         = useStore($waveTimer);
+  const weatherRemainingS = useStore($weatherRemainingS);
+  const nextWeatherEvent  = useStore($nextWeatherEvent);
 
   // Save highscore and submit to API when game ends
   useEffect(() => {
@@ -169,11 +171,19 @@ export const PlantsVsBugsGamePage: React.FC = () => {
       </div>
 
       {/* Weather banner */}
-      {weather && !gameOver && !gameWon && (
-        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-          <span className={`font-mono text-xs px-3 py-1 rounded-full border ${WEATHER_DISPLAY[weather].cls}`}>
-            {WEATHER_DISPLAY[weather].icon} {WEATHER_DISPLAY[weather].label}
-          </span>
+      {!gameOver && !gameWon && !shopPhase && (weather || nextWeatherEvent) && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex flex-col items-center gap-1">
+          {weather && (
+            <span className={`font-mono text-xs px-3 py-1 rounded-full border flex items-center gap-2 ${WEATHER_DISPLAY[weather].cls}`}>
+              <span>{WEATHER_DISPLAY[weather].icon} {WEATHER_DISPLAY[weather].label}</span>
+              <span className="opacity-70 tabular-nums">{weatherRemainingS}s</span>
+            </span>
+          )}
+          {nextWeatherEvent && (
+            <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-black/60 text-white/55 border border-white/20">
+              próximo {WEATHER_DISPLAY[nextWeatherEvent.type].icon} em {nextWeatherEvent.inSeconds}s
+            </span>
+          )}
         </div>
       )}
 

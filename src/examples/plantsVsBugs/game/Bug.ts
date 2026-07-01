@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import type { MapWaypoint } from "./maps/floor1";
-import type { BugType } from "../lib/plantsVsBugsStore";
+import { $pvbGame, type BugType } from "../lib/plantsVsBugsStore";
 
 export type { BugType };
 
@@ -113,14 +113,19 @@ export class Bug extends Phaser.GameObjects.Rectangle {
       }
     } else if (this.slowFactor < 1) {
       this.rootLabel?.destroy(); this.rootLabel = undefined;
+      const isGeada = $pvbGame.get().weather === "geada";
+      const txt     = isGeada ? "SUPER LENTO" : "LENTO";
+      const col     = isGeada ? "#88ddff"     : "#ff8800";
       if (!this.slowLabel) {
         this.slowLabel = this.scene.add
-          .text(this.x, this.y - BAR_OFFSET - 10, "LENTO", {
-            fontSize: "9px", color: "#ff8800",
+          .text(this.x, this.y - BAR_OFFSET - 10, txt, {
+            fontSize: "9px", color: col,
             fontFamily: "monospace", stroke: "#000000", strokeThickness: 2,
           })
           .setOrigin(0.5, 1)
           .setDepth(15);
+      } else {
+        this.slowLabel.setText(txt).setColor(col);
       }
     }
   }
