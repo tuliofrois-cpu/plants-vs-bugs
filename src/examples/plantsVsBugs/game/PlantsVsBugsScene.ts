@@ -450,15 +450,16 @@ export class PlantsVsBugsScene extends Phaser.Scene {
 
   private drawEntrance(map: MapLayout) {
     const { x, y } = map.entrance;
-    this.add.rectangle(x, y, 40, 50, C_ENTRY).setDepth(4);
-    this.add.text(x, y - 36, "SPAWN", FONT).setOrigin(0.5).setDepth(4);
+    const ts = map.tileSize;
+    this.add.rectangle(x, y, ts * 0.8, ts, C_ENTRY).setDepth(4);
+    this.add.text(x, y, "SPAWN", { ...FONT, fontSize: "9px" }).setOrigin(0.5).setDepth(5);
   }
 
   private drawTower(map: MapLayout) {
     const { x, y } = map.tower;
-    this.add.rectangle(x, y, 60, 60, C_TOWER).setDepth(4);
-    this.add.text(x, y, "TORRE", { ...FONT, fontSize: "13px", fontStyle: "bold" })
-      .setOrigin(0.5).setDepth(4);
+    const ts = map.tileSize;
+    this.add.rectangle(x, y, ts * 0.8, ts, C_TOWER).setDepth(4);
+    this.add.text(x, y, "TORRE", { ...FONT, fontSize: "9px", fontStyle: "bold" }).setOrigin(0.5).setDepth(5);
   }
 
   // ── Coordinate grid (DEV mode only) ────────────────────────────────────

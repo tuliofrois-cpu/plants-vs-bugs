@@ -137,44 +137,49 @@ function tc(col: string, row: number): MapWaypoint {
 
 //
 // S-SHAPED PATH  (display coordinates A-M, rows 1-10)
+// Bugs entram pela margem esquerda (linha 1) e saem pela margem direita (linha 10).
 //
-//      A    B    C    D    E    F    G    H    I    J    K    L    M
-//  1   ·    ·    ·    ·    ·    ·    ·    ·    ·    ·    ·    ·    ·
-//  2   ·    ·   [S]   ·   [S]   ·   [S]   ·   [S]   ·    ·    ·    ·
-//  3  ENT  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>   ·
-//  4   ·    ·   [S]   ·   [S]   ·   [S]   ·    ·    ·    ·   vvv   ·
-//  5   ·    ·    ·    ·    ·    ·    ·    ·    ·    ·   [S]  vvv   ·
-//  6   ·    ·    ·   [S]   ·   [S]   ·   [S]   ·    ·   [S]  vvv   ·
-//  7   ·   <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<   ·
-//  8   ·   vvv  [S]  [S]   ·   [S]   ·   [S]   ·    ·    ·    ·    ·
-//  9   ·   vvv  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  [T]
-// 10   ·    ·    ·    ·    ·    ·    ·    ·    ·    ·    ·    ·    ·
+//        A    B    C    D    E    F    G    H    I    J    K    L    M
+//  1  [ENT] >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  vvv
+//  2    V    V   [S]   V   [S]   V   [S]   V   [S]   V    V   [S]  vvv
+//  3    V    V   [S]   V   [S]   V   [S]   V   [S]   V    V   [S]  vvv
+//  4    V    V   [S]   V   [S]   V   [S]   V    V    V    V   [S]  vvv
+//  5  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  <<<  vvv
+//  6  vvv  [S]   V   [S]   V   [S]   V    V    V    V    V    V    V
+//  7  vvv  [S]   V    V    V    V    V    V    V    V    V    V    V
+//  8  vvv  [S]   V    V    V    V    V    V    V    V    V    V    V
+//  9  vvv   V    V   [S]   V   [S]   V   [S]   V    V    V    V    V
+// 10  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  >>>  [T]
 //
-// ENT = entrada dos bugs (borda esquerda)
-// [S] = slot de plantio (grama)
-// >>> / <<< / vvv = caminho (terra)
-// [T] = TORRE
+// [ENT] = SPAWN na margem esquerda (fora do grid)
+// [T]   = TORRE na margem direita  (fora do grid)
+// [S] = slot de plantio  V = vazio  >>> / <<< / vvv = caminho
 
+// First and last waypoints are OUTSIDE the grid (in the left/right margins).
+// computePathTiles filters out-of-grid coords, so pathTiles remains grid-only.
 const WAYPOINTS: MapWaypoint[] = [
-  tc("A", 3),  // entrada → canto superior esquerdo do caminho
-  tc("L", 3),  // vira para baixo
-  tc("L", 7),  // vira para esquerda
-  tc("B", 7),  // vira para baixo
-  tc("B", 9),  // vira para direita
-  tc("M", 9),  // TORRE
+  { x: OX / 2,                    y: OY + 0 * TS + TS / 2 }, // SPAWN (margem esq, linha 1)
+  tc("A",  1),  // entrada no grid
+  tc("M",  1),  // curva → vertical direita ↓
+  tc("M",  5),  // curva → horizontal meio ←
+  tc("A",  5),  // curva → vertical esquerda ↓
+  tc("A", 10),  // curva → horizontal baixo →
+  tc("M", 10),  // saída do grid
+  { x: OX + 13 * TS + OXR / 2, y: OY + 9 * TS + TS / 2 }, // TORRE (margem dir, linha 10)
 ];
 
 const PLANT_SLOTS: MapWaypoint[] = [
-  // Acima do caminho superior (linha 2)
+  // Abaixo do caminho superior (linhas 2-4), cols C/E/G/I
   tc("C", 2), tc("E", 2), tc("G", 2), tc("I", 2),
-  // Abaixo do caminho superior (linha 4)
+  tc("C", 3), tc("E", 3), tc("G", 3), tc("I", 3),
   tc("C", 4), tc("E", 4), tc("G", 4),
-  // À esquerda do vertical direito (col K, linhas 5-6)
-  tc("K", 5), tc("K", 6),
-  // Acima do caminho do meio (linha 6)
-  tc("D", 6), tc("F", 6), tc("H", 6),
-  // Abaixo do caminho do meio (linha 8)
-  tc("C", 8), tc("D", 8), tc("F", 8), tc("H", 8),
+  // À esquerda do vertical direito (col L, linhas 2-4)
+  tc("L", 2), tc("L", 3), tc("L", 4),
+  // Abaixo do caminho do meio / à direita do vertical esquerdo (linhas 6-8)
+  tc("B", 6), tc("D", 6), tc("F", 6),   // B6 é estratégico: entre linha 5 e vertical A
+  tc("B", 7), tc("B", 8),
+  // Acima do caminho inferior (linha 9)
+  tc("D", 9), tc("F", 9), tc("H", 9),
 ];
 
 export const FLOOR_1_MAP: MapLayout = {
@@ -187,10 +192,9 @@ export const FLOOR_1_MAP: MapLayout = {
   gridOffsetY: OY,
   slotSize: 46,
 
-  // Visual indicators — outside the 13×10 grid, in the left/right margins.
-  // Gameplay: bugs spawn at waypoints[0] (A3) and reach the tower at waypoints[last] (M9).
-  entrance: { x: OX / 2,                y: OY + 2 * TS + TS / 2 }, // center of left margin, row 3
-  tower:    { x: OX + 13 * TS + OXR / 2, y: OY + 8 * TS + TS / 2 }, // center of right margin, row 9
+  // Entrance/tower mirror WAYPOINTS[0] and WAYPOINTS[last] (outside the grid).
+  entrance: { x: OX / 2,                    y: OY + 0 * TS + TS / 2 }, // linha 1, margem esq
+  tower:    { x: OX + 13 * TS + OXR / 2, y: OY + 9 * TS + TS / 2 }, // linha 10, margem dir
 
   waypoints: WAYPOINTS,
   pathTiles: computePathTiles(WAYPOINTS, TS, OX, OY),
